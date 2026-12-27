@@ -9,6 +9,7 @@ from math import isfinite
 from random import sample
 from uuid import uuid4
 
+from .broadcast import BROADCAST_TYPE, Broadcast
 from .transport import Message, send_message, start_listener
 
 logger = logging.getLogger(__name__)
@@ -58,7 +59,9 @@ class Membership:
         gossip_interval: float = 1.0,
         heartbeat_interval: float = 1.0,
         peer_timeout: float = 3.0,
+        broadcast_fanout: int = 3,
         on_message: Callable[[Message], Awaitable[None]] | None = None,
+        on_broadcast: Callable[[Broadcast], Awaitable[None]] | None = None,
     ) -> None:
         if type(view_size) is not int or view_size < 1:
             raise ValueError("view_size debe ser un entero positivo")
@@ -70,6 +73,8 @@ class Membership:
             raise ValueError("heartbeat_interval debe ser finito y positivo")
         if not isfinite(peer_timeout) or peer_timeout <= 0:
             raise ValueError("peer_timeout debe ser finito y positivo")
+        if type(broadcast_fanout) is not int or broadcast_fanout < 1:
+            raise ValueError("broadcast_fanout debe ser un entero positivo")
 
         self._node_id = node_id
         self._bind_host = host
@@ -81,7 +86,10 @@ class Membership:
         self._gossip_interval = gossip_interval
         self._heartbeat_interval = heartbeat_interval
         self._peer_timeout = peer_timeout
+        self._broadcast_fanout = broadcast_fanout
         self._on_message = on_message
+        self._on_broadcast = on_broadcast
+        self._seen_broadcasts: set[str] = set()
         self._contacts: dict[str, _Contact] = {}
         self._pending_probes: dict[str, tuple[str, asyncio.Future[None]]] = {}
         self._local_peer: Peer | None = None
@@ -132,8 +140,34 @@ class Membership:
             await self._server.wait_closed()
             self._contacts.clear()
             self._pending_probes.clear()
+            self._seen_broadcasts.clear()
             self._server = None
             self._tasks = ()
+
+    async def broadcast(self, message_type: str, payload: dict, *, ttl: int = 8) -> str:
+        """Publica un mensaje local y devuelve el identificador de la difusión."""
+        event = Broadcast(uuid4().hex, self.local_peer.node_id, message_type, payload, ttl)
+        await self._deliver_broadcast(event)
+        return event.message_id
+
+    async def _deliver_broadcast(self, event: Broadcast, previous_hop: str | None = None) -> None:
+        if event.message_id in self._seen_broadcasts:
+            return
+        # Registrar antes de esperar permite descartar copias recibidas en paralelo.
+        self._seen_broadcasts.add(event.message_id)
+
+        operations = []
+        if event.ttl > 0:
+            local = self.local_peer
+            eligible = [peer for peer in self.peers if peer.node_id not in (previous_hop, event.origin)]
+            targets = sample(eligible, min(len(eligible), self._broadcast_fanout))
+            forwarded = asdict(event)
+            forwarded["ttl"] -= 1
+            wire = Message(BROADCAST_TYPE, local.node_id, forwarded)
+            operations.extend(self._send(peer.host, peer.port, wire) for peer in targets)
+        if self._on_broadcast is not None:
+            operations.append(self._on_broadcast(event))
+        await asyncio.gather(*operations)
 
     def _gossip_message(self) -> Message:
         return Message("GOSSIP", self.local_peer.node_id, {
@@ -161,6 +195,14 @@ class Membership:
 
     async def _receive(self, message: Message) -> None:
         if self._local_peer is None:
+            return
+        if message.type == BROADCAST_TYPE:
+            try:
+                event = Broadcast(**message.payload)
+            except (TypeError, ValueError) as error:
+                logger.debug("Difusión descartada: %s", error)
+                return
+            await self._deliver_broadcast(event, previous_hop=message.sender)
             return
         if message.type == "PONG":
             probe_id = message.payload.get("probe_id")

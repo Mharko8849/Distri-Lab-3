@@ -46,6 +46,18 @@ En cada ronda de heartbeat, el nodo envía un `PING` a cada contacto de su vista
 
 Si se cumple el plazo, el contacto se retira de la vista. `member.peers` y los siguientes anuncios de gossip excluyen ese contacto. Una referencia recibida de otro par queda como candidata hasta que responda a su propio heartbeat. Así, un anuncio atrasado puede iniciar una nueva comprobación, pero solo una respuesta válida o un anuncio directo del nodo lo vuelve a hacer disponible.
 
+## Difusión de lecturas y mensajes de consenso
+
+`await member.broadcast("READING", lectura_firmada, ttl=8)` genera un `message_id` nuevo y lo devuelve. Los tipos de aplicación como `READING`, `PROPOSE`, `VOTE` y `COMMIT` viajan en un sobre `BROADCAST`. La aplicación puede pasar una corrutina `on_broadcast` a `Membership` para recibir el evento `Broadcast`, tanto al publicarlo localmente como al recibirlo de otro nodo. `on_message` sigue recibiendo los envíos directos de aplicación.
+
+```json
+{"type":"BROADCAST","sender":"S4","payload":{"message_id":"2f767cc466294a68aa5fc443e7549401","origin":"S5","type":"READING","payload":{"station_id":"S5","seq":96,"timestamp":28800,"mn":2.970348,"cu":0.178392,"ph":6.666643,"signature":"..."},"ttl":6}}
+```
+
+`message_id` tiene 32 dígitos hexadecimales en minúsculas. `origin` conserva el identificador del publicador y `sender` identifica al par que hizo el último envío. Cada nodo registra el ID antes de entregar o reenviar el evento y descarta las copias de ese ID durante la ejecución del nodo, aunque lleguen desde otro vecino o con un TTL distinto.
+
+El TTL indica cuántos saltos quedan. Cada envío consume un salto y un nodo que recibe TTL `0` entrega el evento localmente sin reenviarlo. El origen usa `8` saltos por defecto y puede ajustar el TTL en cada publicación. En cada envío se elige una muestra aleatoria de hasta `broadcast_fanout` pares disponibles, por defecto `3`. Se excluyen el emisor del último salto y el publicador original. La cobertura depende de la vista, el TTL, el fanout y los pares disponibles durante la difusión. El ID identifica el evento difundido y la validación de firmas sigue a cargo de la aplicación.
+
 ## Uso desde un proceso
 
 Ejemplo de configuración para dos procesos ejecutados en la misma máquina, cada uno dentro de su propia corrutina principal. `member.peers` devuelve una copia de la vista, que se va poblando mientras el contexto sigue abierto.
