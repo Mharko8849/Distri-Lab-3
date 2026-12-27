@@ -3,10 +3,11 @@
 from dataclasses import dataclass
 from re import fullmatch
 
+from .chain_sync import CHAIN_GET, CHAIN_PAGE
 from .transport import Message
 
 BROADCAST_TYPE = "BROADCAST"
-_CONTROL_TYPES = {"JOIN", "GOSSIP", "PING", "PONG", BROADCAST_TYPE}
+_CONTROL_TYPES = {"JOIN", "GOSSIP", "PING", "PONG", CHAIN_GET, CHAIN_PAGE, BROADCAST_TYPE}
 
 
 @dataclass(frozen=True)

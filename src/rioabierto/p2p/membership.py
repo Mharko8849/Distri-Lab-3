@@ -10,6 +10,8 @@ from random import sample
 from uuid import uuid4
 
 from .broadcast import BROADCAST_TYPE, Broadcast
+from .chain_sync import CHAIN_GET, CHAIN_PAGE, ChainBackend, ChainSync
+from .metrics import NetworkMetrics
 from .transport import Message, send_message, start_listener
 
 logger = logging.getLogger(__name__)
@@ -62,6 +64,10 @@ class Membership:
         broadcast_fanout: int = 3,
         on_message: Callable[[Message], Awaitable[None]] | None = None,
         on_broadcast: Callable[[Broadcast], Awaitable[None]] | None = None,
+        chain_backend: ChainBackend | None = None,
+        chain_sync_timeout: float = 15.0,
+        metrics: NetworkMetrics | None = None,
+        experimental_forward_duplicates: bool = False,
     ) -> None:
         if type(view_size) is not int or view_size < 1:
             raise ValueError("view_size debe ser un entero positivo")
@@ -75,6 +81,8 @@ class Membership:
             raise ValueError("peer_timeout debe ser finito y positivo")
         if type(broadcast_fanout) is not int or broadcast_fanout < 1:
             raise ValueError("broadcast_fanout debe ser un entero positivo")
+        if metrics is not None and metrics.node_id != node_id:
+            raise ValueError("Las métricas deben pertenecer a este nodo")
 
         self._node_id = node_id
         self._bind_host = host
@@ -89,6 +97,9 @@ class Membership:
         self._broadcast_fanout = broadcast_fanout
         self._on_message = on_message
         self._on_broadcast = on_broadcast
+        self._metrics = metrics
+        self._experimental_forward_duplicates = experimental_forward_duplicates
+        self._chain_sync = ChainSync(chain_backend, self._send, chain_sync_timeout)
         self._seen_broadcasts: set[str] = set()
         self._contacts: dict[str, _Contact] = {}
         self._pending_probes: dict[str, tuple[str, asyncio.Future[None]]] = {}
@@ -111,7 +122,7 @@ class Membership:
         if self._server is not None:
             raise RuntimeError("La membresía ya está activa")
 
-        server = await start_listener(self._bind_host, self._bind_port, self._receive)
+        server = await start_listener(self._bind_host, self._bind_port, self._receive, metrics=self._metrics)
         try:
             bound_port = server.sockets[0].getsockname()[1]
             self._local_peer = Peer(self._node_id, self._advertised_host, bound_port)
@@ -150,11 +161,18 @@ class Membership:
         await self._deliver_broadcast(event)
         return event.message_id
 
+    async def synchronize_chain(self) -> None:
+        """Descarga copias de pares distintos y las entrega al backend de cadena."""
+        await self._chain_sync.synchronize(self.local_peer, self.peers)
+
     async def _deliver_broadcast(self, event: Broadcast, previous_hop: str | None = None) -> None:
-        if event.message_id in self._seen_broadcasts:
+        first_seen = event.message_id not in self._seen_broadcasts
+        if not first_seen and not self._experimental_forward_duplicates:
             return
         # Registrar antes de esperar permite descartar copias recibidas en paralelo.
         self._seen_broadcasts.add(event.message_id)
+        if first_seen and self._metrics is not None:
+            self._metrics.record_propagation("emitted" if previous_hop is None else "received", event)
 
         operations = []
         if event.ttl > 0:
@@ -165,7 +183,7 @@ class Membership:
             forwarded["ttl"] -= 1
             wire = Message(BROADCAST_TYPE, local.node_id, forwarded)
             operations.extend(self._send(peer.host, peer.port, wire) for peer in targets)
-        if self._on_broadcast is not None:
+        if first_seen and self._on_broadcast is not None:
             operations.append(self._on_broadcast(event))
         await asyncio.gather(*operations)
 
@@ -204,6 +222,9 @@ class Membership:
                 return
             await self._deliver_broadcast(event, previous_hop=message.sender)
             return
+        if message.type == CHAIN_PAGE:
+            self._chain_sync.receive_page(message)
+            return
         if message.type == "PONG":
             probe_id = message.payload.get("probe_id")
             pending = self._pending_probes.get(probe_id) if isinstance(probe_id, str) else None
@@ -212,7 +233,7 @@ class Membership:
                 if message.sender == expected_sender and not response.done():
                     response.set_result(None)
             return
-        if message.type not in {"JOIN", "GOSSIP", "PING"}:
+        if message.type not in {"JOIN", "GOSSIP", "PING", CHAIN_GET}:
             if self._on_message is not None:
                 await self._on_message(message)
             return
@@ -233,7 +254,9 @@ class Membership:
         if sender.node_id == local.node_id or (sender.host, sender.port) == (local.host, local.port):
             return
 
-        if message.type == "PING":
+        if message.type == CHAIN_GET:
+            await self._chain_sync.respond(local, sender, message.payload)
+        elif message.type == "PING":
             probe_id = message.payload.get("probe_id")
             if isinstance(probe_id, str) and probe_id:
                 reply = Message("PONG", local.node_id, {"probe_id": probe_id})
@@ -288,9 +311,8 @@ class Membership:
         finally:
             del self._pending_probes[probe_id]
 
-    @staticmethod
-    async def _send(host: str, port: int, message: Message) -> None:
+    async def _send(self, host: str, port: int, message: Message) -> None:
         try:
-            await send_message(host, port, message)
+            await send_message(host, port, message, metrics=self._metrics)
         except (OSError, UnicodeError) as error:
             logger.debug("No se pudo enviar %s a %s:%d: %s", message.type, host, port, error)

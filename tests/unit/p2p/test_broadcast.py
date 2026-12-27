@@ -60,12 +60,12 @@ def _trace_sends(monkeypatch):
     transmissions = []
     send = Membership._send
 
-    async def trace(host, port, message):
+    async def trace(node, host, port, message):
         if message.type == BROADCAST_TYPE:
             transmissions.append((message.sender, port, message.payload["message_id"]))
-        await send(host, port, message)
+        await send(node, host, port, message)
 
-    monkeypatch.setattr(Membership, "_send", staticmethod(trace))
+    monkeypatch.setattr(Membership, "_send", trace)
     return transmissions
 
 

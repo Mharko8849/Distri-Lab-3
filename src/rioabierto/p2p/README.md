@@ -58,6 +58,41 @@ Si se cumple el plazo, el contacto se retira de la vista. `member.peers` y los s
 
 El TTL indica cuántos saltos quedan. Cada envío consume un salto y un nodo que recibe TTL `0` entrega el evento localmente sin reenviarlo. El origen usa `8` saltos por defecto y puede ajustar el TTL en cada publicación. En cada envío se elige una muestra aleatoria de hasta `broadcast_fanout` pares disponibles, por defecto `3`. Se excluyen el emisor del último salto y el publicador original. La cobertura depende de la vista, el TTL, el fanout y los pares disponibles durante la difusión. El ID identifica el evento difundido y la validación de firmas sigue a cargo de la aplicación.
 
+## Sincronización de bloques
+
+Configura `Membership(..., chain_backend=backend)` y llama a `await member.synchronize_chain()` cuando el nodo se incorpore o vuelva a conectarse y su vista tenga al menos dos pares disponibles. `ChainUnavailable` indica que hay menos de dos fuentes disponibles o que se completaron menos de dos descargas. La llamada puede reintentarse cuando cambie la vista o los pares estabilicen sus cadenas.
+
+| Tipo | Campos de `payload` |
+|---|---|
+| `CHAIN_GET` | `peer` describe al solicitante. `request_id` identifica la solicitud. `height` comienza en `0` y `tip` es `null` en la primera página y la punta esperada en las siguientes. |
+| `CHAIN_PAGE` | El mismo `request_id` de la solicitud, junto con `height`, `tip`, `length`, `header` y `block`. Si el par carece de una página utilizable, responde con `request_id` y `error`. |
+
+La sincronización consulta en paralelo los destinos TCP distintos de la vista y pide una cabecera y un bloque por página. Descarga cada copia desde génesis para que el verificador pueda comparar bifurcaciones. Cada página debe caber en el límite de 1 MiB del transporte. Una copia se descarta si queda incompleta, cambia de punta o de longitud durante la descarga, o agota `chain_sync_timeout` (15 segundos por fuente de forma predeterminada).
+
+El contrato `ChainBackend` se define en `chain_sync.py`. `committed_snapshot()` entrega un `ChainSnapshot` con la punta y sus `ChainBlock` ordenados, desde génesis. `verify_and_apply(candidates)` recibe juntas las copias completas y el identificador de su fuente. El backend del rol 3 verifica enlaces y firmas de quórum, compara las cadenas válidas con la local y aplica la regla de selección del enunciado. La capa P2P comprueba la coherencia de las páginas y entrega las copias sin modificar la cadena local.
+
+## Métricas de red
+
+Crea `metrics = NetworkMetrics(node_id)` y pasa `metrics=metrics` al construir `Membership`. Al terminar el experimento, llama a `metrics.write_csv("results/<escenario>/<nodo>")` con un directorio distinto para cada nodo.
+
+- `frames.csv` tiene una fila por trama de aplicación enviada o recibida correctamente, incluidos los duplicados y los mensajes de control. `size_bytes` cuenta los bytes UTF-8 del sobre y su salto de línea. Cuenta filas y suma `size_bytes` en la dirección `sent` para calcular el volumen de envío. Para lecturas difundidas, agrupa por `message_id` y filtra `application_type=READING`. Las tramas de sincronización incluyen `request_id`, y las páginas que contienen un bloque registran su `block_height`.
+- `propagation.csv` registra la emisión y la primera recepción de cada ID. Para calcular latencia de propagación, une la fila `emitted` con las filas `received` del mismo `message_id` y resta `timestamp_ns`. Los relojes deben estar sincronizados si los procesos corren en equipos distintos.
+
+### Comparación con y sin deduplicación
+
+Desde la raíz del repositorio, ejecuta el [experimento de reenvío](../../../experiments/performance/compare_dedup.py) con Python 3.11 o posterior. En PowerShell, usa estos comandos.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m experiments.performance.compare_dedup --seed 42 --readings 24
+```
+
+En Linux, ejecuta `PYTHONPATH=src python -m experiments.performance.compare_dedup --seed 42 --readings 24`.
+
+Los dos modos difunden las mismas lecturas simuladas de S5 por TCP local. La vista inicial fija dos rutas de S5 a C que pasan por A y B, seguidas del tramo C → D → E → F. El TTL inicial es `4` y el fanout máximo es `2` en ambos casos. E recibe con TTL `0` y F queda fuera del alcance. El modo `without_dedup` permite que una copia repetida vuelva a salir por la red. La entrega a la aplicación y la primera recepción para métricas se registran una sola vez en ambos modos. La configuración ordinaria mantiene la deduplicación de reenvíos activa.
+
+La salida predeterminada es `results/deduplication/`. `summary.csv` resume mensajes y bytes enviados por lectura. `readings.csv` permite comparar cada secuencia en ambos modos. Las subcarpetas de cada nodo conservan los CSV de tramas y propagación. El conteo usa solo tramas enviadas de tipo `READING`. En esta topología se esperan **6 mensajes por lectura con deduplicación** y **8 sin deduplicación de reenvíos**.
+
 ## Uso desde un proceso
 
 Ejemplo de configuración para dos procesos ejecutados en la misma máquina, cada uno dentro de su propia corrutina principal. `member.peers` devuelve una copia de la vista, que se va poblando mientras el contexto sigue abierto.
