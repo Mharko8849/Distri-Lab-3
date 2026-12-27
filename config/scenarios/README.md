@@ -1,5 +1,27 @@
 # Escenarios de simulación de RíoAbierto
 
+## ¿Cómo ejecuto el simulador desde la terminal?
+
+Desde la raíz del repositorio, usa Python 3.11 o posterior. `PYTHONPATH=src` le indica a Python dónde encontrar `rioabierto`. Para generar un día completo con las diez estaciones:
+
+```bash
+PYTHONPATH=src python -m rioabierto.simulation.cli \
+    --scenario config/scenarios/base.json --seed 42 --output-dir data/base-42
+```
+
+El comando guarda las 2.846 lecturas en `data/base-42/readings/` y los 2.880 registros de evaluación en `data/base-42/truth/truth.jsonl`. Las 34 pérdidas explican la diferencia. La generación termina en cuanto se guardan los archivos.
+
+Para ver cómo salen las lecturas de S5 durante los primeros 15 minutos simulados, guarda un episodio corto en otra carpeta:
+
+```bash
+PYTHONPATH=src python -m rioabierto.simulation.cli \
+    --duration-hours 0.25 --time-scale 3000 --play S5 --output-dir data/prueba-s5
+```
+
+Este ejemplo genera el episodio corto de todas las estaciones y reproduce solo S5. Verás tres lecturas con `timestamp` 0, 300 y 600, separadas por 0,1 segundos reales. Con `--play`, las lecturas salen en formato JSONL por la salida estándar y el resumen va por la salida de errores. Así puedes redirigir las lecturas a un archivo sin mezclar el resumen.
+
+Si omites las opciones, se usa `config/scenarios/base.json`, semilla 42 y carpeta `data/`. La duración y la escala se toman del escenario. `--time-scale` controla la reproducción y se puede cambiar sin alterar las mediciones. **Reutilizar la carpeta de salida reemplaza las series anteriores.** Para consultar todas las opciones, ejecuta `PYTHONPATH=src python -m rioabierto.simulation.cli --help`.
+
 ## ¿Qué hay en el escenario base?
 
 En [`base.json`](./base.json) definimos cómo se ve un día en el río: cuándo empieza la descarga, cómo viaja aguas abajo y qué puede medir cada estación.
@@ -10,6 +32,32 @@ En [`base.json`](./base.json) definimos cómo se ve un día en el río: cuándo 
 - **`stations` — ¿Quién mide y dónde?** Las diez estaciones están ordenadas desde la descarga (S0, km 0) hasta S9 (km 75). `is_validator` indica cuáles también votan bloques: S2, S5 y S8.
 
 Por ejemplo, S5 está a 30 km de la descarga. A 6 km/h, el pulso tarda 5 horas en llegar. Si dejamos de lado la variación entre tramos, en S5 el cambio empieza a las **07:00** y alcanza la meseta a las **08:00**.
+
+## ¿Cómo comparo 10, 20 y 40 estaciones?
+
+Para la sección 7.1, cada escenario conserva las estaciones del anterior y agrega estaciones ciudadanas sin voto. Se mantienen los 75 km de río, los parámetros nominales, las clases de sensor y los 288 instantes diarios por estación. S2, S5 y S8 siguen siendo las estaciones validadoras. N1 y N2 no tienen sensores y quedan fuera del conteo.
+
+Desde la raíz del repositorio, guarda cada ejecución en su propia carpeta:
+
+```bash
+PYTHONPATH=src python -m rioabierto.simulation.cli --scenario config/scenarios/base.json --seed 42 --output-dir data/base-42
+PYTHONPATH=src python -m rioabierto.simulation.cli --scenario config/scenarios/scale_20.json --seed 42 --output-dir data/scale-20-42
+PYTHONPATH=src python -m rioabierto.simulation.cli --scenario config/scenarios/scale_40.json --seed 42 --output-dir data/scale-40-42
+```
+
+Resultados para 24 horas con semilla 42:
+
+| Escenario | Estaciones | Ciudadanas | Muestras previstas | Lecturas generadas | Pérdidas |
+|---|---:|---:|---:|---:|---:|
+| [base.json](./base.json) | 10 | 6 | 2.880 | 2.846 | 34 |
+| [scale_20.json](./scale_20.json) | 20 | 16 | 5.760 | 5.666 | 94 |
+| [scale_40.json](./scale_40.json) | 40 | 36 | 11.520 | 11.311 | 209 |
+
+Para ubicar cada estación nueva elegimos el tramo más largo. Si hay empate, usamos el más cercano a la descarga. Colocamos la estación en el punto medio, redondeado hacia abajo al múltiplo de 0,5 km más cercano. A la velocidad nominal de 6 km/h, cada medio kilómetro equivale a un intervalo de muestreo de cinco minutos.
+
+**Para R2, busca la vecina aguas arriba por `position_km`.** Por ejemplo, antes de S5 (km 30) está S4 (km 22) en el escenario base, S14 (km 26) con 20 estaciones y S28 (km 28) con 40. Los identificadores se conservan aunque cambien las vecinas.
+
+Al dividir un tramo se sortean parámetros efectivos para los nuevos pares de estaciones. Por eso una misma estación puede medir concentraciones distintas al cambiar de escenario, incluso con la misma semilla. Al repetir el mismo escenario y semilla se reproducen los archivos. La latencia y la sobrecarga se medirán cuando estas series circulen por la red.
 
 ## ¿Qué cambia de un tramo a otro?
 
@@ -60,7 +108,7 @@ El 2 % es la probabilidad de perder cada muestra. Por ejemplo, las seis estacion
 
 `select_fault()` elige entre las tres fallas con la misma probabilidad una vez que a la estación le toca fallar. La semilla y el identificador de la estación permiten repetir ese sorteo. Para cada muestra, `measure_sample()` devuelve la medición y, por separado, la etiqueta para el evaluador.
 
-- **Deriva:** sorteamos el inicio entre los instantes de muestreo, dejando al menos un intervalo para que el sesgo crezca cuando la duración lo permite. Marcamos `drift` cuando el sesgo del pH deja de ser cero.
+- **Deriva:** solo afecta al pH, a razón de 0,03 unidades por hora. Sorteamos el inicio entre los instantes de muestreo, dejando al menos un intervalo para que el sesgo crezca cuando la duración lo permite. Marcamos `drift` cuando el sesgo del pH deja de ser cero.
 - **Congelamiento:** sorteamos el inicio después de la primera emisión, dejando espacio para las tres horas completas siempre que sea posible. Si el episodio termina antes, solo observamos la parte que alcanza a ocurrir. Sin una emisión previa y otro instante disponible, omitimos el congelamiento.
 - **Picos:** el sorteo del 1 % se hace desde la primera muestra. Solo marcamos `spikes` en las mediciones cuyo error se amplificó.
 - **Pérdida:** usamos un sorteo independiente por semilla, estación y secuencia. Si sale `dropout`, la medición queda en `None`, avanza la secuencia y conservamos la última lectura que sí se emitió. La pérdida tampoco alarga una falla en curso.
@@ -111,10 +159,11 @@ Cada archivo JSONL contiene un objeto JSON por línea. Al repetir la exportació
 |---|---|---|
 | `data/readings/S0.jsonl` a `data/readings/S9.jsonl` | Cada estación recibe solo su archivo | Las lecturas que debe emitir, con su secuencia y hora originales |
 | `data/truth/truth.jsonl` | Solo el evaluador experimental | Un registro por instante previsto con `station_id`, `seq`, `timestamp`, `true_values`, `reported` y `label` |
+| `data/truth/parameters.json` | Solo el evaluador experimental | Semilla, escenario usado, parámetros efectivos por tramo y fallas asignadas por estación |
 
 Por ejemplo, a las 08:10 se pierde la muestra 98 de S1. En `S1.jsonl` se pasa de la 97 a la 99. En `truth.jsonl` la muestra 98 conserva los valores reales del río, con `reported: null` y `label: "dropout"`. Para cruzar los archivos se usa el par `station_id` y `seq`, ya que los números de línea pueden diferir.
 
-Git y Docker ignoran `data/`. Al desplegar la red, cada estación debe montar únicamente su archivo de lecturas. Ningún nodo debe tener acceso al directorio `truth/`.
+Git y Docker ignoran `data/`. Al desplegar la red, cada estación debe montar únicamente su archivo de lecturas. Ningún nodo debe tener acceso al directorio `truth/`. Consulta el [formato de las lecturas y el caso de prueba](../../src/rioabierto/simulation/README.md) para integrar los demás componentes.
 
 ## ¿Cómo se controla la velocidad de emisión?
 

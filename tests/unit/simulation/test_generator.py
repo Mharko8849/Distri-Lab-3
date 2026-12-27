@@ -1,10 +1,55 @@
 from copy import deepcopy
+from math import exp
 
 import pytest
 
 from rioabierto.simulation.generator import generate_episode
 from rioabierto.simulation.river import true_concentration
 from rioabierto.simulation.sensors import measure, sensor_noise
+
+
+def test_nominal_pulse_at_every_station(base_scenario):
+
+    # Dejamos solo el modelo físico para comprobar la ecuación de la sección 4.2
+    scenario = deepcopy(base_scenario)
+    river = scenario["river"]
+    river["segment_variability"]["log_velocity_stddev"] = 0
+    river["segment_variability"]["log_attenuation_stddev"] = 0
+    river["ph"]["diurnal_cycle"]["amplitude"] = 0
+
+    classes = scenario["sensor_classes"]
+    classes["citizen"]["faults"]["probability_per_episode"] = 0
+    classes["citizen"]["dropout_probability_per_sample"] = 0
+    sensors = list(classes.values())
+    i = 0
+    while i < len(sensors):
+        sensors[i]["noise_stddev"] = {"mn_mg_per_l": 0, "cu_mg_per_l": 0, "ph": 0}
+        i += 1
+
+    episode = generate_episode(scenario, seed=42)
+
+    # Desde el inicio de la subida contamos intervalos de cinco minutos
+    # A las seis horas ya pasaron dos horas de decaimiento
+    phases = [(-1, 0), (0, 0), (6, 0.5), (12, 1), (48, 1), (72, exp(-1))]
+    i = 0
+    while i < len(scenario["stations"]):
+        station = scenario["stations"][i]
+        km = station["position_km"]
+        start = round((2 + km / 6) * 12)
+        readings = episode.readings[station["station_id"]]
+        assert len(readings) == 288
+
+        j = 0
+        while j < len(phases):
+            offset, intensity = phases[j]
+            reading = readings[start + offset]
+            assert reading["timestamp"] == (start + offset) * 300
+            assert reading["mn"] == pytest.approx(0.02 + 7 * exp(-0.03 * km) * intensity)
+            assert reading["cu"] == pytest.approx(0.005 + 1.2 * exp(-0.06 * km) * intensity)
+            assert reading["ph"] == pytest.approx(7.8 - 3 * exp(-0.04 * km) * intensity)
+            j += 1
+
+        i += 1
 
 
 def test_base_episode(base_episode):

@@ -1,5 +1,6 @@
 import json
 from copy import deepcopy
+from dataclasses import asdict
 
 import pytest
 
@@ -42,6 +43,34 @@ def test_saved_episode(base_episode, tmp_path):
         i += 1
 
     assert total == 2846
+
+
+def test_private_parameters_reproduce_episode(base_scenario, tmp_path):
+
+    scenario = deepcopy(base_scenario)
+    scenario["time"]["duration_hours"] = 0.5
+    episode = generate_episode(scenario, seed=42)
+
+    # Si luego preparamos otro ensayo, el anterior conserva sus propios parámetros
+    scenario["time"]["duration_hours"] = 1
+    save_episode(episode, tmp_path)
+
+    path = tmp_path / "truth/parameters.json"
+    parameters = json.loads(path.read_text(encoding="utf-8"))
+    assert path.stat().st_mode & 0o077 == 0
+    assert not (tmp_path / "readings/parameters.json").exists()
+    assert parameters["seed"] == 42
+    assert parameters["scenario"]["time"]["duration_hours"] == 0.5
+    assert parameters["faults"]["S5"] is None
+    assert parameters["faults"]["S9"] == asdict(episode.faults["S9"])
+    assert len(parameters["segments"]) == 9
+
+    i = 0
+    while i < len(episode.segments):
+        assert parameters["segments"][i] == asdict(episode.segments[i])
+        i += 1
+
+    assert generate_episode(parameters["scenario"], parameters["seed"]) == episode
 
 
 def test_dropout_only_appears_in_truth(base_episode, tmp_path):

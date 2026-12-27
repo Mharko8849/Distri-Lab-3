@@ -1,6 +1,7 @@
 # Generación de las series de un episodio del río
 
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field
 from operator import itemgetter
 
 from .clock import sample_count
@@ -17,6 +18,9 @@ class Episode:
     seed: int
     segments: list[RiverSegment]
     faults: dict[str, FaultPlan | None]
+
+    # La escala de reproducción y el orden del JSON pueden cambiar sin alterar las series
+    scenario: dict = field(compare=False, repr=False)
 
 
 def generate_episode(scenario: dict, seed: int) -> Episode:
@@ -78,4 +82,7 @@ def generate_episode(scenario: dict, seed: int) -> Episode:
 
         i += 1
 
-    return Episode(readings=readings, truth=truth, seed=seed, segments=segments, faults=faults)
+    return Episode(
+        readings=readings, truth=truth, seed=seed, segments=segments, faults=faults,
+        scenario=deepcopy(scenario),
+    )
