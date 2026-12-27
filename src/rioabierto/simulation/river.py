@@ -79,7 +79,7 @@ def ph_background(
     phase_shift_hours: float,
 ) -> float:
 
-    #Calcula el pH natural del río a la hora de la medición
+    # Calcula el pH natural del río a la hora de la medición
 
     if not isfinite(time_hours) or not isfinite(phase_shift_hours):
         raise ValueError("La hora y el desfase deben ser finitos")
@@ -102,7 +102,7 @@ def ph_background(
 @dataclass(frozen=True)
 class RiverSegment:
 
-    """Condiciones del río entre dos estaciones durante todo el episodio"""
+    # Condiciones del río entre dos estaciones durante todo el episodio
 
     start_km: float
     end_km: float
@@ -124,7 +124,7 @@ def _variation(key: str, stddev: float) -> float:
 
 def generate_segments(scenario: dict, seed: int) -> list[RiverSegment]:
 
-    """Genera una sola vez los tramos que compartirán todas las estaciones"""
+    # Genera una sola vez los tramos que compartirán todas las estaciones
 
     stations = sorted(scenario["stations"], key=itemgetter("position_km"))
     river = scenario["river"]
@@ -169,7 +169,7 @@ def segment_transport(
     segments: list[RiverSegment],
 ) -> tuple[float, float, float, float]:
 
-    """Devuelve el retardo en horas y los factores acumulados de Mn, Cu y pH"""
+    # Devuelve el retardo en horas y los factores acumulados de Mn, Cu y pH
 
     if not isfinite(distance_km) or distance_km < 0:
         raise ValueError("La distancia debe ser finita y no negativa")
@@ -213,7 +213,7 @@ def true_concentration(
     segments: list[RiverSegment] | None = None,
 ) -> dict[str, float]:
 
-    """Calcula Mn y Cu en mg/L y el pH del río antes de aplicar ruido o fallas"""
+    # Calcula Mn y Cu en mg/L y el pH del río antes de aplicar ruido o fallas
 
     mn = river["mn"]
     cu = river["cu"]
@@ -225,6 +225,7 @@ def true_concentration(
         mn_factor = attenuation(distance_km, mn["attenuation_per_km"])
         cu_factor = attenuation(distance_km, cu["attenuation_per_km"])
         ph_factor = attenuation(distance_km, ph["attenuation_per_km"])
+
     else:
         delay, mn_factor, cu_factor, ph_factor = segment_transport(distance_km, segments)
 

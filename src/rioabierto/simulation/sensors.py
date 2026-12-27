@@ -35,18 +35,24 @@ def sensor_noise(
     }
 
 
-def measure(true_values: dict[str, float], noise: dict[str, float]) -> dict[str, float]:
+def measure(
+    true_values: dict[str, float],
+    noise: dict[str, float],
+    *,
+    ph_bias: float = 0.0,
+    noise_multiplier: float = 1.0,
+) -> dict[str, float]:
 
-    # Suma el ruido y limita la medición sin modificar los valores reales del río
+    # Un pico amplifica solo el error del sensor, manteniendo el signo de cada error
 
-    mn = true_values["mn"] + noise["mn"]
-    cu = true_values["cu"] + noise["cu"]
-    ph = true_values["ph"] + noise["ph"]
+    mn = true_values["mn"] + noise["mn"] * noise_multiplier
+    cu = true_values["cu"] + noise["cu"] * noise_multiplier
+    ph = true_values["ph"] + ph_bias + noise["ph"] * noise_multiplier
 
     if not isfinite(mn) or not isfinite(cu) or not isfinite(ph):
         raise ValueError("Los valores de la medición deben ser finitos")
 
-    # Con poco metal disuelto, el ruido puede dejar la medición por debajo de cero
+    # Evitamos concentraciones negativas y valores de pH fuera del rango permitido
     return {
         "mn": max(0.0, mn),
         "cu": max(0.0, cu),

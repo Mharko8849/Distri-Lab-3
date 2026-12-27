@@ -43,3 +43,24 @@ PY
 ```
 
 El ciclo diurno del pH está activo en los tres casos. Para reproducir el ejemplo simplificado de la sección 4.2, usar el modelo nominal y poner la amplitud del ciclo en cero en una copia de la configuración.
+
+## ¿Cómo se sortean las fallas?
+
+La sección 4.3 distingue tres sorteos. Solo se aplican a las estaciones ciudadanas.
+
+| Cuándo se sortea | Probabilidad base | Qué ocurre |
+|---|---:|---|
+| Una vez por estación y episodio | 25 % | Se asigna una de estas fallas: deriva, congelamiento o picos |
+| En cada muestra de una estación a la que le tocaron picos | 1 % | Un factor uniforme entre 8 y 12 multiplica el error de los tres sensores |
+| En cada muestra de cualquier estación ciudadana | 2 % | La estación omite la emisión, tenga o no otra falla |
+
+El 2 % es la probabilidad de perder cada muestra. Por ejemplo, las seis estaciones ciudadanas tienen 1.728 oportunidades de emitir en un día. Con la semilla 42 se pierden 34 (1,97 %) y con la 43 se pierden 36 (2,08 %). En ambos casos usamos el mismo `dropout_probability_per_sample` de `base.json`.
+
+### Decisiones del simulador
+
+`select_fault()` elige entre las tres fallas con la misma probabilidad una vez que a la estación le toca fallar. La semilla y el identificador de la estación permiten repetir ese sorteo. Para cada muestra, `measure_sample()` devuelve la medición y, por separado, la etiqueta para el evaluador.
+
+- **Deriva:** sorteamos el inicio entre los instantes de muestreo, dejando al menos un intervalo para que el sesgo crezca cuando la duración lo permite. Marcamos `drift` cuando el sesgo del pH deja de ser cero.
+- **Congelamiento:** sorteamos el inicio después de la primera emisión, dejando espacio para las tres horas completas siempre que sea posible. Si el episodio termina antes, solo observamos la parte que alcanza a ocurrir. Sin una emisión previa y otro instante disponible, omitimos el congelamiento.
+- **Picos:** el sorteo del 1 % se hace desde la primera muestra. Solo marcamos `spikes` en las mediciones cuyo error se amplificó.
+- **Pérdida:** usamos un sorteo independiente por semilla, estación y secuencia. Si sale `dropout`, la medición queda en `None`, avanza la secuencia y conservamos la última lectura que sí se emitió. La pérdida tampoco alarga una falla en curso.
