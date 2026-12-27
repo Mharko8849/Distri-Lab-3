@@ -84,8 +84,6 @@ def validate_flags_structure(
             return False
 
         if retroactive:
-            if current_entries is None:
-                return False
             key = (station_id, seq)
             if status != "FLAGGED" or key not in committed_keys or key in seen_retro:
                 return False

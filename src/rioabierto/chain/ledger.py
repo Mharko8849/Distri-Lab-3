@@ -368,12 +368,22 @@ class Ledger:
             self._committed_readings[reading_key(reading)] = (height, idx)
         for flag in block.header["flags"]:
             key = (flag["station_id"], flag["seq"])
-            self._effective_flags[key] = {
-                "status": flag["status"],
-                "rules": list(flag["rules"]),
-                "retroactive": flag["retroactive"],
-                "flag_block_height": height,
-            }
+            previous = self._effective_flags.get(key)
+            if flag["retroactive"] and previous is not None:
+                merged_rules = sorted(set(previous["rules"]) | set(flag["rules"]))
+                self._effective_flags[key] = {
+                    "status": "FLAGGED",
+                    "rules": merged_rules,
+                    "retroactive": True,
+                    "flag_block_height": height,
+                }
+            else:
+                self._effective_flags[key] = {
+                    "status": flag["status"],
+                    "rules": list(flag["rules"]),
+                    "retroactive": flag["retroactive"],
+                    "flag_block_height": height,
+                }
 
     def _verify_full_chain(self, blocks: Sequence[ChainBlock]) -> tuple[bool, str | None]:
         if not blocks:

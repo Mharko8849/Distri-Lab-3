@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from copy import deepcopy
 from math import isfinite
-from time import monotonic
+from time import monotonic, time
 
 from rioabierto.p2p.broadcast import Broadcast
 from rioabierto.p2p.chain_sync import ChainBlock, ChainUnavailable
@@ -98,23 +98,36 @@ class ConsensusEngine:
     def get_status(self) -> dict:
         """Resumen de estado para el endpoint GET /status de la plataforma abierta."""
         next_height = self._ledger.height + 1
+        if self._sync_task is not None and not self._sync_task.done():
+            state = "syncing"
+        elif (next_height, self._current_round) in self._my_votes or any(
+            h == next_height and r == self._current_round for h, r, _ in self._valid_proposals
+        ):
+            state = "voting"
+        elif (next_height, self._current_round) in self._proposed_rounds:
+            state = "proposing"
+        else:
+            state = "collecting"
         return {
             "node_id": self._node_id,
             "height": self._ledger.height,
             "tip": self._ledger.tip_hash,
             "round": self._current_round,
+            "state": state,
             "current_proposer": proposer_for(self._ledger.validators, next_height, self._current_round),
             "is_validator": self._is_validator,
             "quorum_size": self._ledger.quorum,
             "pending_readings": self._ledger.pending_count,
         }
 
-    async def start(self) -> None:
+    async def start(self, *, start_at: float | None = None) -> None:
         """Inicia el bucle automático de ventanas y timeouts de ronda."""
         if self._loop_task is not None:
             return
+        if start_at is not None and not isfinite(start_at):
+            raise ValueError("start_at debe ser un tiempo Unix finito")
         self._round_started_at = monotonic()
-        self._loop_task = asyncio.create_task(self._consensus_loop())
+        self._loop_task = asyncio.create_task(self._consensus_loop(start_at=start_at))
 
     async def stop(self) -> None:
         """Detiene el bucle de consenso y cualquier sincronización en curso."""
@@ -454,10 +467,13 @@ class ConsensusEngine:
 
         return self._ledger._verify_quorum_signatures(block_hash, signatures)
 
-    async def _consensus_loop(self) -> None:
+    async def _consensus_loop(self, *, start_at: float | None = None) -> None:
         episode_start = monotonic()
+        if start_at is not None:
+            episode_start += start_at - time()
         block_real_seconds = self._ledger.block_seconds / self._time_scale
         step_sleep = min(0.05, self._round_timeout / 4)
+        active_window_height: int | None = None
 
         while True:
             await asyncio.sleep(step_sleep)
@@ -465,11 +481,18 @@ class ConsensusEngine:
             window_ready_at = episode_start + next_height * block_real_seconds
             now = monotonic()
 
-            if now >= window_ready_at:
-                proposed = await self.propose_current_round()
-                if proposed:
-                    async with self._lock:
-                        self._round_started_at = monotonic()
-                elif now - self._round_started_at >= self._round_timeout:
-                    await self.advance_round()
-                    await self.propose_current_round()
+            if now < window_ready_at:
+                continue
+
+            if active_window_height != next_height:
+                active_window_height = next_height
+                async with self._lock:
+                    self._round_started_at = now
+                await self.propose_current_round()
+                continue
+
+            async with self._lock:
+                elapsed = monotonic() - self._round_started_at
+            if elapsed >= self._round_timeout:
+                await self.advance_round()
+                await self.propose_current_round()

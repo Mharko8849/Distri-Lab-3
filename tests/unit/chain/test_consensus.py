@@ -229,3 +229,75 @@ def test_partition_3_vs_2_preserves_safety_and_4_vs_1_preserves_liveness():
         assert bus.engines["N2"].ledger.height == 0
 
     asyncio.run(run())
+
+
+def test_consensus_loop_commits_in_round_0_and_rotates_automatically_when_proposer_offline():
+    async def run():
+        from time import time
+
+        scenario = json.loads(SCENARIO_BASE.read_text(encoding="utf-8"))
+        keypairs, genesis = build_seeded_network_keys(scenario, seed=42)
+
+        # Caso 1: todos los validadores activos -> confirma altura 1 en ronda 0 (sin salto prematuro)
+        bus_ok = _InMemoryBus()
+        val_ids = ["S2", "S5", "S8", "N1", "N2"]
+        for vid in val_ids:
+            ledger = Ledger(genesis)
+            bus_ok.engines[vid] = ConsensusEngine(
+                vid,
+                ledger,
+                private_key_hex=keypairs[vid][0],
+                send_broadcast=bus_ok.make_sender(vid),
+                round_timeout=0.12,
+                time_scale=36000.0,  # 1 bloque = 0.1 s real
+            )
+        reading = sign_reading(
+            {"station_id": "S0", "seq": 0, "timestamp": 0, "mn": 0.1, "cu": 0.01, "ph": 7.5},
+            keypairs["S0"][0],
+        )
+        for engine in bus_ok.engines.values():
+            assert engine.get_status()["state"] == "collecting"
+            await engine.handle_broadcast(Broadcast(uuid4().hex, "S0", "READING", reading, 8))
+
+        start_ts = time()
+        for engine in bus_ok.engines.values():
+            await engine.start(start_at=start_ts)
+        try:
+            async with asyncio.timeout(2.0):
+                while any(e.ledger.height < 1 for e in bus_ok.engines.values()):
+                    await asyncio.sleep(0.01)
+            assert bus_ok.engines["S2"].ledger.blocks[1].header["round"] == 0
+            assert bus_ok.engines["S2"].ledger.blocks[1].header["proposer"] == "S5"
+        finally:
+            for engine in bus_ok.engines.values():
+                await engine.stop()
+
+        # Caso 2: S5 (propositor de r=0) caído -> los otros 4 rotan automáticamente a r=1 (S8)
+        bus_fail = _InMemoryBus()
+        online_ids = ["S2", "S8", "N1", "N2"]
+        for vid in online_ids:
+            ledger = Ledger(genesis)
+            bus_fail.engines[vid] = ConsensusEngine(
+                vid,
+                ledger,
+                private_key_hex=keypairs[vid][0],
+                send_broadcast=bus_fail.make_sender(vid),
+                round_timeout=0.08,
+                time_scale=36000.0,
+            )
+            await bus_fail.engines[vid].handle_broadcast(Broadcast(uuid4().hex, "S0", "READING", reading, 8))
+
+        start_ts2 = time()
+        for engine in bus_fail.engines.values():
+            await engine.start(start_at=start_ts2)
+        try:
+            async with asyncio.timeout(2.0):
+                while any(e.ledger.height < 1 for e in bus_fail.engines.values()):
+                    await asyncio.sleep(0.01)
+            assert bus_fail.engines["S2"].ledger.blocks[1].header["round"] == 1
+            assert bus_fail.engines["S2"].ledger.blocks[1].header["proposer"] == "S8"
+        finally:
+            for engine in bus_fail.engines.values():
+                await engine.stop()
+
+    asyncio.run(run())

@@ -175,3 +175,50 @@ def test_p2p_sync_rejects_lying_peer_and_adopts_valid_chain():
         assert local_ledger.rejected_candidates[0][0] == "LIAR"
 
     asyncio.run(run())
+
+
+def test_retroactive_flag_merges_rules_without_modifying_past_block():
+    class RetroactiveTestValidator:
+        def evaluate_block(self, genesis_header, prior_blocks, candidate_readings):
+            flags = []
+            for r in candidate_readings:
+                if (r["station_id"], r["seq"]) == ("S0", 0):
+                    flags.append({
+                        "station_id": "S0", "seq": 0,
+                        "status": "FLAGGED", "rules": ["R1"], "retroactive": False,
+                    })
+                else:
+                    flags.append({
+                        "station_id": r["station_id"], "seq": r["seq"],
+                        "status": "ACCEPTED", "rules": [], "retroactive": False,
+                    })
+            if len(prior_blocks) == 2:  # Bloque de altura 2 agrega flag retroactivo R2 sobre ("S0", 0)
+                flags.append({
+                    "station_id": "S0", "seq": 0,
+                    "status": "FLAGGED", "rules": ["R2"], "retroactive": True,
+                })
+            return flags
+
+    scenario = json.loads(SCENARIO_BASE.read_text(encoding="utf-8"))
+    keypairs, genesis = build_seeded_network_keys(scenario, seed=42)
+    ledger = Ledger(genesis, spatial_validator=RetroactiveTestValidator())
+
+    r0 = sign_reading({"station_id": "S0", "seq": 0, "timestamp": 0, "mn": 0.1, "cu": 0.01, "ph": 7.8}, keypairs["S0"][0])
+    r1 = sign_reading({"station_id": "S1", "seq": 12, "timestamp": 3600, "mn": 3.0, "cu": 0.5, "ph": 5.5}, keypairs["S1"][0])
+    assert ledger.add_reading(r0) is True
+    assert ledger.add_reading(r1) is True
+
+    signers = ["S2", "S5", "S8", "N1"]
+    b1 = _sign_block(ledger.build_candidate_block(1, 0, proposer_for(ledger.validators, 1, 0), 0, 3600), keypairs, signers)
+    assert ledger.append_committed_block(b1)[0] is True
+    b2 = _sign_block(ledger.build_candidate_block(2, 0, proposer_for(ledger.validators, 2, 0), 3600, 7200), keypairs, signers)
+    assert ledger.append_committed_block(b2)[0] is True
+
+    # El bloque 1 original conserva intacto ["R1"], pero la consulta efectiva fusiona ["R1", "R2"]
+    assert ledger.blocks[1].header["flags"][0]["rules"] == ["R1"]
+    s0_records = ledger.query_readings(station_id="S0")
+    assert len(s0_records) == 1
+    assert s0_records[0]["status"] == "FLAGGED"
+    assert s0_records[0]["rules"] == ["R1", "R2"]
+    assert s0_records[0]["retroactive"] is True
+    assert s0_records[0]["flag_block_height"] == 2
