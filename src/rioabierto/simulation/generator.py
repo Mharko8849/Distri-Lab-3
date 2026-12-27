@@ -1,9 +1,9 @@
 # Generación de las series de un episodio del río
 
 from dataclasses import dataclass
-from math import ceil, isfinite
 from operator import itemgetter
 
+from .clock import sample_count
 from .faults import FaultPlan, measure_sample, select_fault
 from .river import RiverSegment, generate_segments, true_concentration
 
@@ -22,17 +22,8 @@ class Episode:
 def generate_episode(scenario: dict, seed: int) -> Episode:
 
     time = scenario["time"]
-    duration = time["duration_hours"]
     interval = time["sample_interval_minutes"]
-
-    if not isfinite(duration) or duration <= 0:
-        raise ValueError("La duración del episodio debe ser finita y positiva")
-
-    if not isfinite(interval) or interval <= 0:
-        raise ValueError("El intervalo de muestreo debe ser finito y positivo")
-
-    # La primera muestra es a las 00:00 y el final del episodio queda fuera
-    samples = ceil(duration * 60 / interval)
+    samples = sample_count(time)
     stations = sorted(scenario["stations"], key=itemgetter("position_km"))
     segments = generate_segments(scenario, seed)
 

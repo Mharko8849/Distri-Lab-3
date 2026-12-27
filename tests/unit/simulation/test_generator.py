@@ -7,12 +7,6 @@ from rioabierto.simulation.river import true_concentration
 from rioabierto.simulation.sensors import measure, sensor_noise
 
 
-@pytest.fixture(scope="module")
-
-def base_episode(base_scenario):
-    return generate_episode(base_scenario, seed=42)
-
-
 def test_base_episode(base_episode):
 
     assert base_episode.seed == 42

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from math import ceil, isclose, isfinite
 from random import Random
 
+from .clock import sample_count
 from .sensors import measure, sensor_noise
 
 
@@ -187,12 +188,7 @@ def select_fault(station: dict, scenario: dict, *, seed: int) -> FaultPlan | Non
 
     time = scenario["time"]
     interval = time["sample_interval_minutes"]
-    duration = time["duration_hours"]
-
-    if not isfinite(interval) or not isfinite(duration) or interval <= 0 or duration <= 0:
-        raise ValueError("El intervalo y la duración del episodio deben ser positivos y finitos")
-
-    samples = ceil(duration * 60 / interval)
+    samples = sample_count(time)
 
     if kind == "drift":
         # Dejamos al menos un intervalo para que el sesgo empiece a crecer

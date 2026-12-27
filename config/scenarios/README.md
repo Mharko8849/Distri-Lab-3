@@ -87,3 +87,67 @@ PY
 `episode.readings` agrupa las mediciones por estación. Cada lectura lleva `station_id`, `seq`, `timestamp` en segundos simulados desde el inicio del día, `mn` y `cu` en mg/L y `ph`. La secuencia empieza en cero y avanza cada cinco minutos aunque la muestra se pierda. Por eso en S1 con semilla 42 se pasa de la lectura 97 a la 99. En S5 coinciden la posición en la lista y la secuencia porque las estaciones institucionales emiten todas sus muestras.
 
 `episode.truth` conserva los 2.880 instantes previstos para el evaluador, incluidos los 34 que se perdieron. Para reproducir el episodio también quedan disponibles la semilla (`seed`), los tramos del río (`segments`) y las fallas asignadas (`faults`). A cada estación se le entrega únicamente su lista de `readings`.
+
+## ¿Cómo guardo las lecturas y el registro de verdad?
+
+Desde la raíz del repositorio, este ejemplo guarda el episodio de la semilla 42 en `data/`:
+
+```bash
+PYTHONPATH=src python - <<'PY'
+import json
+from pathlib import Path
+from rioabierto.simulation.generator import generate_episode
+from rioabierto.simulation.truth import save_episode
+
+scenario = json.loads(Path("config/scenarios/base.json").read_text(encoding="utf-8"))
+episode = generate_episode(scenario, seed=42)
+save_episode(episode)
+PY
+```
+
+Cada archivo JSONL contiene un objeto JSON por línea. Al repetir la exportación se reemplazan los archivos del episodio anterior. Para conservar varias ejecuciones o cambiar de conjunto de estaciones, usa una carpeta distinta, por ejemplo `save_episode(episode, "data/base-42")`.
+
+| Archivo | Quién lo usa | Contenido |
+|---|---|---|
+| `data/readings/S0.jsonl` a `data/readings/S9.jsonl` | Cada estación recibe solo su archivo | Las lecturas que debe emitir, con su secuencia y hora originales |
+| `data/truth/truth.jsonl` | Solo el evaluador experimental | Un registro por instante previsto con `station_id`, `seq`, `timestamp`, `true_values`, `reported` y `label` |
+
+Por ejemplo, a las 08:10 se pierde la muestra 98 de S1. En `S1.jsonl` se pasa de la 97 a la 99. En `truth.jsonl` la muestra 98 conserva los valores reales del río, con `reported: null` y `label: "dropout"`. Para cruzar los archivos se usa el par `station_id` y `seq`, ya que los números de línea pueden diferir.
+
+Git y Docker ignoran `data/`. Al desplegar la red, cada estación debe montar únicamente su archivo de lecturas. Ningún nodo debe tener acceso al directorio `truth/`.
+
+## ¿Cómo se controla la velocidad de emisión?
+
+`generate_episode()` calcula las series de una sola vez. Después, `SimulationClock` usa el `timestamp` de cada lectura para decidir cuándo le toca salir. A 300×, si se pierde la muestra 98 de S1, pasan dos segundos reales entre las lecturas 97 y 99.
+
+| Tiempo simulado | 300× (escala base) | 3000× (modo rápido) |
+|---|---:|---:|
+| 5 minutos entre muestras | 1 s | 0,1 s |
+| 1 hora por ventana de 12 muestras | 12 s | 1,2 s |
+| 24 horas de episodio | 288 s | 28,8 s |
+
+Este ejemplo reproduce 15 minutos de S5 desde la raíz del repositorio. La función `emit` imprime la lectura en pantalla y permite probar el reloj sin levantar la red.
+
+```bash
+PYTHONPATH=src python - <<'PY'
+import asyncio
+import json
+from pathlib import Path
+from rioabierto.simulation.clock import SimulationClock
+from rioabierto.simulation.generator import generate_episode
+
+scenario = json.loads(Path("config/scenarios/base.json").read_text(encoding="utf-8"))
+scenario["time"]["duration_hours"] = 0.25
+episode = generate_episode(scenario, seed=42)
+clock = SimulationClock(scenario["time"], time_scale=3000)
+
+async def emit(reading):
+    print(reading["seq"], reading["timestamp"], reading["ph"])
+
+asyncio.run(clock.play(episode.readings["S5"], emit))
+PY
+```
+
+Si omites `time_scale`, el reloj toma la escala del escenario. Cambiarla conserva los valores y las marcas de tiempo de las mediciones. La primera lectura sale al inicio si su `timestamp` es cero. El episodio termina al completar su duración, incluso si la última muestra se perdió.
+
+Para coordinar varias estaciones, `play()` admite `start_at` con la misma hora de inicio en segundos Unix. Cada proceso calcula cuánto falta para empezar y usa un reloj monotónico para las esperas. Si un envío tarda más de lo previsto, la siguiente lectura pendiente sale en cuanto sea posible y las demás mantienen su horario original.
