@@ -1,4 +1,4 @@
-# Transporte P2P
+# Red P2P
 
 Cada proceso escucha en una dirección y un puerto TCP. Para enviar un mensaje, abre una conexión al par, escribe un sobre y cierra la conexión. El receptor lee hasta el primer salto de línea y entrega el mensaje a su función `on_message`.
 
@@ -22,4 +22,31 @@ Ejemplo de un sobre de lectura. La estación firma la lectura antes de entregarl
 
 `transport.send_message(host, port, Message(...))` escribe el sobre al flujo TCP. La confirmación de recepción o de procesamiento debe ser un mensaje del protocolo de nivel superior. El plazo de espera predeterminado es de cinco segundos. Los sobres inválidos, truncados o que excedan el límite se descartan en el receptor.
 
-Desde la raíz del repositorio, las pruebas de transporte se ejecutan con `PYTHONPATH=src python -m pytest -q tests/unit/p2p`.
+## Incorporación y vista parcial
+
+Cada nodo inicia su listener TCP y anuncia un descriptor `peer` con `node_id`, `host` y `port`. Si su vista está vacía, envía `JOIN` a las direcciones semilla configuradas y reintenta en el intervalo de gossip. La semilla incorpora al solicitante y le envía su vista por TCP al puerto que anunció. La dirección semilla se configura como un par `("host", puerto)` y se puede arrancar cualquier nodo sin semillas para que sirva como punto de entrada.
+
+| Tipo | Campos de `payload` |
+|---|---|
+| `JOIN` | `peer` contiene el descriptor de quien solicita incorporarse. |
+| `GOSSIP` | `peer` contiene el descriptor del emisor y `peers` contiene una lista de descriptores de su vista. También se usa como respuesta a `JOIN`. |
+
+Después de incorporarse, el nodo envía `GOSSIP` periódicamente a una muestra aleatoria de su vista. Al recibir uno, incorpora los contactos que aprende, se excluye a sí mismo y conserva al emisor directo. Si quedan más contactos que cupos, selecciona al azar entre los restantes. La vista se limita a 8 contactos, el fanout de membresía a 2 y el intervalo es de 1 segundo por defecto. Se pueden ajustar con `view_size`, `gossip_fanout` y `gossip_interval`. Esos contactos permiten que los nodos se comuniquen directamente. El timeout de TCP limita el intento de comunicación; el seguimiento de caídas requiere un mecanismo de disponibilidad aparte.
+
+Ejemplo de configuración para dos procesos ejecutados en la misma máquina, cada uno dentro de su propia corrutina principal. `member.peers` devuelve una copia de la vista, que se va poblando mientras el contexto sigue abierto.
+
+```python
+from rioabierto.p2p.membership import Membership
+
+# Proceso semilla
+async with Membership("S0", "127.0.0.1", 9000) as member:
+    await run_node(member)
+
+# Otro proceso
+async with Membership("S1", "127.0.0.1", 9001, seeds=[("127.0.0.1", 9000)]) as member:
+    await run_node(member)
+```
+
+En contenedores se puede escuchar en `0.0.0.0` y pasar `advertised_host` con el nombre de servicio que pueden resolver los demás nodos. `on_message` permite entregar a otra capa los sobres que no son de membresía. La membresía usa direcciones declaradas por los pares y la autorización de lecturas o votos corresponde a la capa de cadena.
+
+Desde la raíz del repositorio, las pruebas de P2P se ejecutan con `PYTHONPATH=src python -m pytest -q tests/unit/p2p`.
