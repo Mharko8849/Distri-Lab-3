@@ -86,7 +86,7 @@ Desde la raíz del repositorio, en Linux con `make`:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install pytest==9.2.0
+python -m pip install -r requirements-dev.txt
 make test
 ```
 
