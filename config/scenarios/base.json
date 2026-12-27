@@ -1,0 +1,102 @@
+{
+  "time": {
+    "duration_hours": 24,
+    "sample_interval_minutes": 5,
+    "time_scale": 300,
+    "samples_per_block": 12
+  },
+
+  "river": {
+    "velocity_km_per_hour": 6.0,
+
+    "event": {
+      "start_hour": 2,
+      "rise_hours": 1,
+      "plateau_hours": 3,
+      "decay_time_constant_hours": 2
+    },
+
+    "mn": {
+      "background_mg_per_l": 0.02,
+      "delta_mg_per_l": 7.0,
+      "attenuation_per_km": 0.03
+    },
+
+    "cu": {
+      "background_mg_per_l": 0.005,
+      "delta_mg_per_l": 1.2,
+      "attenuation_per_km": 0.06
+    },
+
+    "ph": {
+      "background": 7.8,
+      "delta": -3.0,
+      "attenuation_per_km": 0.04,
+      "diurnal_cycle": {
+        "amplitude": 0.15,
+        "period_hours": 24,
+        "phase_shift_hours": 15
+      }
+    },
+
+    "segment_variability": {
+      "log_attenuation_stddev": 0.15,
+      "log_velocity_stddev": 0.10
+    }
+  },
+
+  "sensor_classes": {
+
+    "mining": {
+      "noise_stddev": {
+        "ph": 0.05,
+        "mn_mg_per_l": 0.03,
+        "cu_mg_per_l": 0.01
+      }
+    },
+
+    "institutional": {
+      "noise_stddev": {
+        "ph": 0.05,
+        "mn_mg_per_l": 0.03,
+        "cu_mg_per_l": 0.01
+      }
+    },
+
+    "citizen": {
+      "noise_stddev": {
+        "ph": 0.20,
+        "mn_mg_per_l": 0.15,
+        "cu_mg_per_l": 0.05
+      },
+      "faults": {
+        "probability_per_episode": 0.25,
+        "drift": {
+          "ph_per_hour": 0.03
+        },
+        "stuck_at": {
+          "duration_hours": 3
+        },
+        "spikes": {
+          "probability_per_sample": 0.01,
+          "error_multiplier_min": 8,
+          "error_multiplier_max": 12
+        }
+      },
+      "dropout_probability_per_sample": 0.02
+    }
+  },
+  
+  "stations": [
+    { "station_id": "S0", "sensor_class": "mining",        "position_km": 0,  "is_validator": false },
+    { "station_id": "S1", "sensor_class": "citizen",       "position_km": 4,  "is_validator": false },
+    { "station_id": "S2", "sensor_class": "institutional", "position_km": 9,  "is_validator": true },
+    { "station_id": "S3", "sensor_class": "citizen",       "position_km": 15, "is_validator": false },
+    { "station_id": "S4", "sensor_class": "citizen",       "position_km": 22, "is_validator": false },
+    { "station_id": "S5", "sensor_class": "institutional", "position_km": 30, "is_validator": true },
+    { "station_id": "S6", "sensor_class": "citizen",       "position_km": 41, "is_validator": false },
+    { "station_id": "S7", "sensor_class": "citizen",       "position_km": 52, "is_validator": false },
+    { "station_id": "S8", "sensor_class": "institutional", "position_km": 63, "is_validator": true },
+    { "station_id": "S9", "sensor_class": "citizen",       "position_km": 75, "is_validator": false }
+  ]
+}
