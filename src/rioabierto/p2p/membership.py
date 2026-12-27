@@ -7,6 +7,7 @@ from contextlib import suppress
 from dataclasses import asdict, dataclass
 from math import isfinite
 from random import sample
+from uuid import uuid4
 
 from .transport import Message, send_message, start_listener
 
@@ -35,6 +36,12 @@ class Peer:
             raise ValueError("port debe ser un entero entre 1 y 65535")
 
 
+@dataclass
+class _Contact:
+    peer: Peer
+    available: bool = False
+
+
 class Membership:
     """Mantiene una vista local acotada y abre el listener del proceso."""
 
@@ -49,6 +56,8 @@ class Membership:
         view_size: int = 8,
         gossip_fanout: int = 2,
         gossip_interval: float = 1.0,
+        heartbeat_interval: float = 1.0,
+        peer_timeout: float = 3.0,
         on_message: Callable[[Message], Awaitable[None]] | None = None,
     ) -> None:
         if type(view_size) is not int or view_size < 1:
@@ -57,6 +66,10 @@ class Membership:
             raise ValueError("gossip_fanout debe ser un entero positivo")
         if not isfinite(gossip_interval) or gossip_interval <= 0:
             raise ValueError("gossip_interval debe ser finito y positivo")
+        if not isfinite(heartbeat_interval) or heartbeat_interval <= 0:
+            raise ValueError("heartbeat_interval debe ser finito y positivo")
+        if not isfinite(peer_timeout) or peer_timeout <= 0:
+            raise ValueError("peer_timeout debe ser finito y positivo")
 
         self._node_id = node_id
         self._bind_host = host
@@ -66,11 +79,14 @@ class Membership:
         self._view_size = view_size
         self._gossip_fanout = gossip_fanout
         self._gossip_interval = gossip_interval
+        self._heartbeat_interval = heartbeat_interval
+        self._peer_timeout = peer_timeout
         self._on_message = on_message
-        self._peers: dict[str, Peer] = {}
+        self._contacts: dict[str, _Contact] = {}
+        self._pending_probes: dict[str, tuple[str, asyncio.Future[None]]] = {}
         self._local_peer: Peer | None = None
         self._server: asyncio.Server | None = None
-        self._gossip_task: asyncio.Task[None] | None = None
+        self._tasks: tuple[asyncio.Task[None], ...] = ()
 
     @property
     def local_peer(self) -> Peer:
@@ -80,8 +96,8 @@ class Membership:
 
     @property
     def peers(self) -> tuple[Peer, ...]:
-        """Devuelve una copia de la vista parcial actual."""
-        return tuple(self._peers.values())
+        """Devuelve una copia de los pares disponibles en la vista parcial."""
+        return tuple(contact.peer for contact in self._contacts.values() if contact.available)
 
     async def __aenter__(self) -> "Membership":
         if self._server is not None:
@@ -97,21 +113,27 @@ class Membership:
             raise
 
         self._server = server
-        self._gossip_task = asyncio.create_task(self._gossip_loop())
+        self._tasks = (
+            asyncio.create_task(self._gossip_loop()),
+            asyncio.create_task(self._heartbeat_loop()),
+        )
         return self
 
     async def __aexit__(self, exc_type, exc_value, traceback) -> None:
         self._server.close()
         self._local_peer = None
-        self._gossip_task.cancel()
+        for task in self._tasks:
+            task.cancel()
         try:
-            with suppress(asyncio.CancelledError):
-                await self._gossip_task
+            for task in self._tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
         finally:
             await self._server.wait_closed()
-            self._peers.clear()
+            self._contacts.clear()
+            self._pending_probes.clear()
             self._server = None
-            self._gossip_task = None
+            self._tasks = ()
 
     def _gossip_message(self) -> Message:
         return Message("GOSSIP", self.local_peer.node_id, {
@@ -121,19 +143,34 @@ class Membership:
 
     def _merge(self, sender: Peer, advertised: list[Peer]) -> None:
         local = self.local_peer
-        candidates = {peer.node_id: peer for peer in advertised}
-        # Una referencia indirecta no reemplaza una dirección que ya conocemos.
-        candidates.update(self._peers)
+        # Los contactos anunciados por terceros se confirman mediante un PONG.
+        candidates = {peer.node_id: _Contact(peer) for peer in advertised}
+        candidates.update(self._contacts)
         candidates.pop(local.node_id, None)
         candidates.pop(sender.node_id, None)
-        others = [peer for peer in candidates.values() if (peer.host, peer.port) != (local.host, local.port)]
+        others = [
+            contact for contact in candidates.values()
+            if (contact.peer.host, contact.peer.port) != (local.host, local.port)
+        ]
         selected = sample(others, min(len(others), self._view_size - 1))
-        self._peers = {peer.node_id: peer for peer in (sender, *selected)}
+        direct = self._contacts.get(sender.node_id)
+        if direct is None or direct.peer != sender:
+            direct = _Contact(sender)
+        direct.available = True
+        self._contacts = {contact.peer.node_id: contact for contact in (direct, *selected)}
 
     async def _receive(self, message: Message) -> None:
         if self._local_peer is None:
             return
-        if message.type not in {"JOIN", "GOSSIP"}:
+        if message.type == "PONG":
+            probe_id = message.payload.get("probe_id")
+            pending = self._pending_probes.get(probe_id) if isinstance(probe_id, str) else None
+            if pending is not None:
+                expected_sender, response = pending
+                if message.sender == expected_sender and not response.done():
+                    response.set_result(None)
+            return
+        if message.type not in {"JOIN", "GOSSIP", "PING"}:
             if self._on_message is not None:
                 await self._on_message(message)
             return
@@ -154,7 +191,12 @@ class Membership:
         if sender.node_id == local.node_id or (sender.host, sender.port) == (local.host, local.port):
             return
 
-        if message.type == "JOIN":
+        if message.type == "PING":
+            probe_id = message.payload.get("probe_id")
+            if isinstance(probe_id, str) and probe_id:
+                reply = Message("PONG", local.node_id, {"probe_id": probe_id})
+                await self._send(sender.host, sender.port, reply)
+        elif message.type == "JOIN":
             # La semilla comparte sus contactos aunque deba desalojar uno de su vista.
             reply = self._gossip_message()
             self._merge(sender, advertised)
@@ -175,6 +217,34 @@ class Membership:
                 await asyncio.gather(*(self._send(host, port, join) for host, port in self._seeds))
 
             await asyncio.sleep(self._gossip_interval)
+
+    async def _heartbeat_loop(self) -> None:
+        while True:
+            contacts = tuple(self._contacts.values())
+            await asyncio.gather(*(self._probe(contact) for contact in contacts))
+            await asyncio.sleep(self._heartbeat_interval)
+
+    async def _probe(self, contact: _Contact) -> None:
+        local = self.local_peer
+        peer = contact.peer
+        probe_id = uuid4().hex
+        response = asyncio.get_running_loop().create_future()
+        self._pending_probes[probe_id] = (peer.node_id, response)
+        ping = Message("PING", local.node_id, {"peer": asdict(local), "probe_id": probe_id})
+        try:
+            async with asyncio.timeout(self._peer_timeout):
+                await self._send(peer.host, peer.port, ping)
+                await response
+        except TimeoutError:
+            # Durante la espera, gossip puede haber reemplazado el contacto.
+            if self._contacts.get(peer.node_id) is contact:
+                del self._contacts[peer.node_id]
+                logger.debug("Par %s retirado por timeout", peer.node_id)
+        else:
+            if self._contacts.get(peer.node_id) is contact:
+                contact.available = True
+        finally:
+            del self._pending_probes[probe_id]
 
     @staticmethod
     async def _send(host: str, port: int, message: Message) -> None:

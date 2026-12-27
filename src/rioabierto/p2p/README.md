@@ -31,7 +31,22 @@ Cada nodo inicia su listener TCP y anuncia un descriptor `peer` con `node_id`, `
 | `JOIN` | `peer` contiene el descriptor de quien solicita incorporarse. |
 | `GOSSIP` | `peer` contiene el descriptor del emisor y `peers` contiene una lista de descriptores de su vista. También se usa como respuesta a `JOIN`. |
 
-Después de incorporarse, el nodo envía `GOSSIP` periódicamente a una muestra aleatoria de su vista. Al recibir uno, incorpora los contactos que aprende, se excluye a sí mismo y conserva al emisor directo. Si quedan más contactos que cupos, selecciona al azar entre los restantes. La vista se limita a 8 contactos, el fanout de membresía a 2 y el intervalo es de 1 segundo por defecto. Se pueden ajustar con `view_size`, `gossip_fanout` y `gossip_interval`. Esos contactos permiten que los nodos se comuniquen directamente. El timeout de TCP limita el intento de comunicación; el seguimiento de caídas requiere un mecanismo de disponibilidad aparte.
+Después de incorporarse, el nodo envía `GOSSIP` periódicamente a una muestra aleatoria de su vista. Al recibir uno, incorpora los contactos que aprende, se excluye a sí mismo y conserva al emisor directo. Si quedan más contactos que cupos, selecciona al azar entre los restantes. La vista se limita a 8 contactos, el fanout de membresía a 2 y el intervalo es de 1 segundo por defecto. Se pueden ajustar con `view_size`, `gossip_fanout` y `gossip_interval`.
+
+## Detección de caídas
+
+En cada ronda de heartbeat, el nodo envía un `PING` a cada contacto de su vista. El receptor responde con un `PONG` al puerto anunciado por el emisor. El emisor espera una respuesta del par consultado con el mismo `probe_id`. El `PONG` confirma que el proceso está atendiendo mensajes de membresía.
+
+| Tipo | Campos de `payload` |
+|---|---|
+| `PING` | `peer` contiene el descriptor del emisor y `probe_id` identifica la comprobación. |
+| `PONG` | `probe_id` copia el identificador del `PING`. |
+
+`peer_timeout` fija el plazo desde que comienza la comprobación. Por defecto son 3 segundos. Las comprobaciones de una ronda se ejecutan en paralelo y `heartbeat_interval` fija la pausa entre rondas. Por defecto es de 1 segundo.
+
+Si se cumple el plazo, el contacto se retira de la vista. `member.peers` y los siguientes anuncios de gossip excluyen ese contacto. Una referencia recibida de otro par queda como candidata hasta que responda a su propio heartbeat. Así, un anuncio atrasado puede iniciar una nueva comprobación, pero solo una respuesta válida o un anuncio directo del nodo lo vuelve a hacer disponible.
+
+## Uso desde un proceso
 
 Ejemplo de configuración para dos procesos ejecutados en la misma máquina, cada uno dentro de su propia corrutina principal. `member.peers` devuelve una copia de la vista, que se va poblando mientras el contexto sigue abierto.
 
