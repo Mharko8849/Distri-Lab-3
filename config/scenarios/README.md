@@ -64,3 +64,26 @@ El 2 % es la probabilidad de perder cada muestra. Por ejemplo, las seis estacion
 - **Congelamiento:** sorteamos el inicio después de la primera emisión, dejando espacio para las tres horas completas siempre que sea posible. Si el episodio termina antes, solo observamos la parte que alcanza a ocurrir. Sin una emisión previa y otro instante disponible, omitimos el congelamiento.
 - **Picos:** el sorteo del 1 % se hace desde la primera muestra. Solo marcamos `spikes` en las mediciones cuyo error se amplificó.
 - **Pérdida:** usamos un sorteo independiente por semilla, estación y secuencia. Si sale `dropout`, la medición queda en `None`, avanza la secuencia y conservamos la última lectura que sí se emitió. La pérdida tampoco alarga una falla en curso.
+
+## ¿Cómo genero un día completo?
+
+Desde la raíz del repositorio, este ejemplo genera las diez series en memoria y muestra la lectura de S5 a las 08:00:
+
+```bash
+PYTHONPATH=src python - <<'PY'
+import json
+from pathlib import Path
+from rioabierto.simulation.generator import generate_episode
+
+scenario = json.loads(Path("config/scenarios/base.json").read_text(encoding="utf-8"))
+episode = generate_episode(scenario, seed=42)
+
+print("Instantes previstos:", len(episode.truth))
+print("Lecturas de S1:", len(episode.readings["S1"]))
+print("S5 a las 08:00:", episode.readings["S5"][96])
+PY
+```
+
+`episode.readings` agrupa las mediciones por estación. Cada lectura lleva `station_id`, `seq`, `timestamp` en segundos simulados desde el inicio del día, `mn` y `cu` en mg/L y `ph`. La secuencia empieza en cero y avanza cada cinco minutos aunque la muestra se pierda. Por eso en S1 con semilla 42 se pasa de la lectura 97 a la 99. En S5 coinciden la posición en la lista y la secuencia porque las estaciones institucionales emiten todas sus muestras.
+
+`episode.truth` conserva los 2.880 instantes previstos para el evaluador, incluidos los 34 que se perdieron. Para reproducir el episodio también quedan disponibles la semilla (`seed`), los tramos del río (`segments`) y las fallas asignadas (`faults`). A cada estación se le entrega únicamente su lista de `readings`.
