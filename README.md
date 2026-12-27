@@ -4,6 +4,7 @@
 
 - [Simulador del río: ejecución, pruebas y formato de las lecturas](src/rioabierto/simulation/README.md)
 - [Escenarios de 10, 20 y 40 estaciones, parámetros del río y fallas](config/scenarios/README.md)
+- [Transporte P2P y formato de los mensajes](src/rioabierto/p2p/README.md)
 
 ## Pruebas e integración continua
 
