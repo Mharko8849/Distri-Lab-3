@@ -1,25 +1,18 @@
-import json
 from copy import deepcopy
 from math import exp
-from pathlib import Path
 
 import pytest
 
 from rioabierto.simulation.river import (
+    RiverSegment,
     attenuation,
     event_profile,
+    generate_segments,
     ph_background,
+    segment_transport,
     transport_delay,
     true_concentration,
 )
-
-
-@pytest.fixture(scope="module")
-
-def base_scenario():
-
-    scenario = Path(__file__).resolve().parents[3] / "config/scenarios/base.json"
-    return json.loads(scenario.read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
@@ -288,3 +281,125 @@ def test_true_concentration_s5_pulse(base_scenario, s5, time_hours, intensity):
     assert values["mn"] == pytest.approx(0.02 + 7.0 * exp(-0.9) * intensity)
     assert values["cu"] == pytest.approx(0.005 + 1.2 * exp(-1.8) * intensity)
     assert values["ph"] == pytest.approx(natural_ph - 3.0 * exp(-1.2) * intensity)
+
+
+def test_segments_same_seed(base_scenario):
+
+    original = deepcopy(base_scenario)
+    segments = generate_segments(base_scenario, seed=42)
+
+    assert len(segments) == 9
+    assert segments == generate_segments(base_scenario, seed=42)
+    assert segments != generate_segments(base_scenario, seed=43)
+    assert base_scenario == original
+
+    i = 0
+    while i < len(segments):
+        assert segments[i].start_km == base_scenario["stations"][i]["position_km"]
+        assert segments[i].end_km == base_scenario["stations"][i + 1]["position_km"]
+        i += 1
+
+
+def test_segments_shared_upstream(base_scenario):
+
+    # Si simulamos solo hasta S5, el río recorrido hasta ahí sigue siendo el mismo
+    shorter = deepcopy(base_scenario)
+    shorter["stations"] = shorter["stations"][:6]
+    shorter["stations"].reverse()
+
+    full_route = generate_segments(base_scenario, seed=42)
+    short_route = generate_segments(shorter, seed=42)
+
+    assert short_route == full_route[:5]
+    assert segment_transport(30, short_route) == segment_transport(30, full_route)
+
+
+def test_segments_without_variability(base_scenario):
+
+    scenario = deepcopy(base_scenario)
+    river = scenario["river"]
+    river["segment_variability"]["log_velocity_stddev"] = 0
+    river["segment_variability"]["log_attenuation_stddev"] = 0
+    segments = generate_segments(scenario, seed=42)
+
+    i = 0
+    while i < len(scenario["stations"]):
+        distance = scenario["stations"][i]["position_km"]
+        time_hours = 2.5 + distance / 6
+
+        nominal = true_concentration(time_hours, distance, river)
+        actual = true_concentration(time_hours, distance, river, segments=segments)
+        assert actual == pytest.approx(nominal)
+        i += 1
+
+
+def test_segment_transport_two_speeds():
+
+    # Los primeros 4 km toman una hora y los siguientes 5 km toman dos
+    segments = [
+        RiverSegment(0, 4, 4, 0.01, 0.02, 0.03),
+        RiverSegment(4, 9, 2.5, 0.04, 0.05, 0.06),
+    ]
+
+    delay, mn, cu, ph = segment_transport(9, segments)
+
+    assert delay == pytest.approx(3)
+    assert mn == pytest.approx(exp(-0.24))
+    assert cu == pytest.approx(exp(-0.33))
+    assert ph == pytest.approx(exp(-0.42))
+
+    # A los 6,5 km solo llevamos la mitad del segundo tramo
+    assert segment_transport(6.5, segments) == pytest.approx(
+        (2, exp(-0.14), exp(-0.205), exp(-0.27))
+    )
+
+
+def test_segment_concentration_at_s5(base_scenario, s5):
+
+    river = base_scenario["river"]
+    segments = generate_segments(base_scenario, seed=42)
+    distance = s5["position_km"]
+    delay, mn, cu, ph = segment_transport(distance, segments)
+
+    # Con la variabilidad activa la llegada de la meseta depende de la semilla
+    time_hours = 3 + delay
+    values = true_concentration(time_hours, distance, river, segments=segments)
+    natural_ph = ph_background(time_hours, 7.8, **river["ph"]["diurnal_cycle"])
+
+    assert delay != pytest.approx(5)
+    assert values["mn"] == pytest.approx(0.02 + 7.0 * mn)
+    assert values["cu"] == pytest.approx(0.005 + 1.2 * cu)
+    assert values["ph"] == pytest.approx(natural_ph - 3.0 * ph)
+
+
+def test_segment_transport_at_source(base_scenario):
+
+    segments = generate_segments(base_scenario, seed=42)
+    assert segment_transport(0, segments) == (0, 1, 1, 1)
+
+
+@pytest.mark.parametrize("distance", [-1, 76])
+
+def test_segment_transport_outside_route(base_scenario, distance):
+
+    segments = generate_segments(base_scenario, seed=42)
+    with pytest.raises(ValueError):
+        segment_transport(distance, segments)
+
+
+def test_segments_invalid_variability(base_scenario):
+
+    scenario = deepcopy(base_scenario)
+    scenario["river"]["segment_variability"]["log_attenuation_stddev"] = -0.15
+
+    with pytest.raises(ValueError):
+        generate_segments(scenario, seed=42)
+
+
+def test_segments_duplicate_position(base_scenario):
+
+    scenario = deepcopy(base_scenario)
+    scenario["stations"][1]["position_km"] = 0
+
+    with pytest.raises(ValueError):
+        generate_segments(scenario, seed=42)

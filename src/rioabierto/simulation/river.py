@@ -1,6 +1,9 @@
 # Modelo físico del río del enunciado
 
+from dataclasses import dataclass
 from math import exp, isfinite, pi, sin
+from operator import itemgetter
+from random import Random
 
 
 def event_profile(
@@ -96,26 +99,136 @@ def ph_background(
     return background + amplitude * sin(angle)
 
 
+@dataclass(frozen=True)
+class RiverSegment:
+
+    """Condiciones del río entre dos estaciones durante todo el episodio"""
+
+    start_km: float
+    end_km: float
+    velocity_km_per_hour: float
+    mn_per_km: float
+    cu_per_km: float
+    ph_per_km: float
+
+
+def _variation(key: str, stddev: float) -> float:
+
+    if not isfinite(stddev) or stddev < 0:
+        raise ValueError("La desviación estándar del tramo debe ser finita y no negativa")
+
+    # Cada sorteo tiene su propia semilla y no depende del orden de los demás
+    rng = Random(key)
+    return exp(rng.normalvariate(0, stddev))
+
+
+def generate_segments(scenario: dict, seed: int) -> list[RiverSegment]:
+
+    """Genera una sola vez los tramos que compartirán todas las estaciones"""
+
+    stations = sorted(scenario["stations"], key=itemgetter("position_km"))
+    river = scenario["river"]
+    variability = river["segment_variability"]
+    velocity_stddev = variability["log_velocity_stddev"]
+    attenuation_stddev = variability["log_attenuation_stddev"]
+
+    if not stations or stations[0]["position_km"] != 0:
+        raise ValueError("El recorrido debe empezar en el km 0")
+
+    segments = []
+    i = 1
+    while i < len(stations):
+        upstream = stations[i - 1]
+        downstream = stations[i]
+        start = upstream["position_km"]
+        end = downstream["position_km"]
+
+        if not isfinite(end) or end <= start:
+            raise ValueError("Cada tramo debe tener una longitud finita y positiva")
+
+        key = f"river:{seed}:{upstream['station_id']}:{downstream['station_id']}"
+
+        # El agua lleva una sola velocidad, pero cada variable se atenúa a su ritmo
+        segment = RiverSegment(
+            start_km=start,
+            end_km=end,
+            velocity_km_per_hour=river["velocity_km_per_hour"] * _variation(key + ":v", velocity_stddev),
+            mn_per_km=river["mn"]["attenuation_per_km"] * _variation(key + ":mn", attenuation_stddev),
+            cu_per_km=river["cu"]["attenuation_per_km"] * _variation(key + ":cu", attenuation_stddev),
+            ph_per_km=river["ph"]["attenuation_per_km"] * _variation(key + ":ph", attenuation_stddev),
+        )
+
+        segments.append(segment)
+        i += 1
+
+    return segments
+
+
+def segment_transport(
+    distance_km: float,
+    segments: list[RiverSegment],
+) -> tuple[float, float, float, float]:
+
+    """Devuelve el retardo en horas y los factores acumulados de Mn, Cu y pH"""
+
+    if not isfinite(distance_km) or distance_km < 0:
+        raise ValueError("La distancia debe ser finita y no negativa")
+
+    position = 0.0
+    delay = 0.0
+    mn_factor = 1.0
+    cu_factor = 1.0
+    ph_factor = 1.0
+
+    i = 0
+    while position < distance_km:
+        if i >= len(segments):
+            raise ValueError("La distancia supera el recorrido de los tramos")
+
+        segment = segments[i]
+        if segment.start_km != position or segment.end_km <= position:
+            raise ValueError("Los tramos deben ser consecutivos y avanzar aguas abajo")
+
+        # Si la consulta cae dentro del tramo, recorremos solo la parte necesaria
+        end = min(distance_km, segment.end_km)
+        length = end - position
+
+        # Los tiempos se suman y las fracciones que quedan se multiplican
+        delay += transport_delay(length, segment.velocity_km_per_hour)
+        mn_factor *= attenuation(length, segment.mn_per_km)
+        cu_factor *= attenuation(length, segment.cu_per_km)
+        ph_factor *= attenuation(length, segment.ph_per_km)
+
+        position = end
+        i += 1
+
+    return delay, mn_factor, cu_factor, ph_factor
+
+
 def true_concentration(
     time_hours: float,
     distance_km: float,
     river: dict,
+    *,
+    segments: list[RiverSegment] | None = None,
 ) -> dict[str, float]:
 
     """Calcula Mn y Cu en mg/L y el pH del río antes de aplicar ruido o fallas"""
-
-    # A la misma estación llegan juntos los tres efectos de la descarga
-    delay = transport_delay(distance_km, river["velocity_km_per_hour"])
-    intensity = event_profile(time_hours - delay, **river["event"])
 
     mn = river["mn"]
     cu = river["cu"]
     ph = river["ph"]
 
-    # Cada variable pierde intensidad a su propio ritmo a medida que avanza el pulso
-    mn_factor = attenuation(distance_km, mn["attenuation_per_km"])
-    cu_factor = attenuation(distance_km, cu["attenuation_per_km"])
-    ph_factor = attenuation(distance_km, ph["attenuation_per_km"])
+    # Sin tramos mantenemos el modelo nominal del ejemplo de la sección 4.2
+    if segments is None:
+        delay = transport_delay(distance_km, river["velocity_km_per_hour"])
+        mn_factor = attenuation(distance_km, mn["attenuation_per_km"])
+        cu_factor = attenuation(distance_km, cu["attenuation_per_km"])
+        ph_factor = attenuation(distance_km, ph["attenuation_per_km"])
+    else:
+        delay, mn_factor, cu_factor, ph_factor = segment_transport(distance_km, segments)
+
+    intensity = event_profile(time_hours - delay, **river["event"])
 
     # El pH natural sigue el horario de la estación aunque el pulso aún no haya llegado
     natural_ph = ph_background(time_hours, ph["background"], **ph["diurnal_cycle"])

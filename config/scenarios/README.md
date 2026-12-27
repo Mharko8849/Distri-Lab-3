@@ -10,3 +10,36 @@ En [`base.json`](./base.json) definimos cómo se ve un día en el río: cuándo 
 - **`stations` — ¿Quién mide y dónde?** Las diez estaciones están ordenadas desde la descarga (S0, km 0) hasta S9 (km 75). `is_validator` indica cuáles también votan bloques: S2, S5 y S8.
 
 Por ejemplo, S5 está a 30 km de la descarga. A 6 km/h, el pulso tarda 5 horas en llegar. Si dejamos de lado la variación entre tramos, en S5 el cambio empieza a las **07:00** y alcanza la meseta a las **08:00**.
+
+## ¿Qué cambia de un tramo a otro?
+
+Entre S0 y S1 hay 4 km y entre S1 y S2 hay otros 5 km. Para llegar a S2 sumamos el tiempo que toma recorrer cada tramo a su propia velocidad. Si en el primer tramo queda el 90 % del efecto de la descarga y en el segundo queda el 80 % de lo que entró, a S2 llega el 72 % del efecto original.
+
+`river.segment_variability` controla cuánto varían las condiciones. Multiplicamos cada valor nominal por `exp(η)`, donde `η` se toma de una distribución normal de media cero. La desviación estándar es `log_velocity_stddev` (0,10) para la velocidad y `log_attenuation_stddev` (0,15) para cada coeficiente de atenuación de Mn, Cu y pH.
+
+Generamos los tramos una vez al inicio del episodio y los reutilizamos para todas las estaciones y horas. La semilla, los identificadores de las dos estaciones y el parámetro determinan cada sorteo. Los valores nominales de `base.json` se conservan para la validación.
+
+Para comparar el modelo nominal con dos recorridos de S0 a S5, ejecutar desde la raíz del repositorio:
+
+```bash
+PYTHONPATH=src python - <<'PY'
+import json
+from pathlib import Path
+from rioabierto.simulation.river import generate_segments, segment_transport, true_concentration
+
+scenario = json.loads(Path("config/scenarios/base.json").read_text(encoding="utf-8"))
+river = scenario["river"]
+
+print("S5 a las 08:00 sin variabilidad:", true_concentration(8, 30, river))
+
+seed = 42
+while seed <= 43:
+    segments = generate_segments(scenario, seed)
+    delay, mn_factor, cu_factor, ph_factor = segment_transport(30, segments)
+    print(f"Semilla {seed}, retardo hasta S5: {delay:.3f} h")
+    print("S5 a las 08:00 con variabilidad:", true_concentration(8, 30, river, segments=segments))
+    seed += 1
+PY
+```
+
+El ciclo diurno del pH está activo en los tres casos. Para reproducir el ejemplo simplificado de la sección 4.2, usar el modelo nominal y poner la amplitud del ciclo en cero en una copia de la configuración.
