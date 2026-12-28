@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import os
+import socket
 import sys
 from contextlib import nullcontext
 from math import isfinite
@@ -26,10 +27,33 @@ def report(node: Node, event: str, **details) -> None:
     print(json.dumps(message), flush=True)
 
 
+async def wait_for_start(path: Path, storage: Path, elapsed: float) -> float:
+
+    # Un nodo que se reincorpora usa la hora que ya recibió el resto
+    if not path.is_file():
+        temp = storage / "ready.tmp"
+        temp.write_text(str(elapsed), encoding="utf-8")
+        temp.replace(storage / "ready")
+
+        try:
+            async with asyncio.timeout(100):
+                while not path.is_file():
+                    await asyncio.sleep(0.1)
+        except TimeoutError:
+            raise ValueError("El preparador no publicó la hora de inicio") from None
+
+    return float(path.read_text(encoding="utf-8"))
+
+
 async def run(args) -> None:
 
+    # En Compose anunciamos la IP del contenedor para evitar una consulta DNS por envío
+    advertised_host = args.advertised_host
+    if args.start_file and advertised_host:
+        advertised_host = socket.gethostbyname(advertised_host)
+
     node = Node(args.node_dir, args.genesis, host=args.host, port=args.port,
-                seeds=args.peer, advertised_host=args.advertised_host)
+                seeds=args.peer, advertised_host=advertised_host)
 
     api = nullcontext()
     if node.node_id in ("N1", "N2"):
@@ -47,14 +71,16 @@ async def run(args) -> None:
         report(node, "listening", port=node.member.local_peer.port, pid=os.getpid(), api_port=api_port)
         await node.connect()
 
-        elapsed = min(node.ledger.height * node.clock.block_seconds, node.clock.duration_seconds)
-        report(node, "ready", peers=len(node.member.peers), height=node.ledger.height,
-               elapsed=node.clock.real_seconds(elapsed))
+        confirmed = min(node.ledger.height * node.clock.block_seconds, node.clock.duration_seconds)
+        elapsed = node.clock.real_seconds(confirmed)
+        report(node, "ready", peers=len(node.member.peers), height=node.ledger.height, elapsed=elapsed)
 
         # El lanzador local espera a que todos estén listos antes de enviar la hora
         start_at = args.start_at
         if args.local:
             start_at = float(await asyncio.to_thread(sys.stdin.readline))
+        elif args.start_file:
+            start_at = await wait_for_start(args.start_file, args.node_dir / "storage", elapsed)
         if not isfinite(start_at):
             raise ValueError("La hora de inicio debe ser un tiempo Unix finito")
 
@@ -82,6 +108,7 @@ def main() -> None:
     parser.add_argument("--peer", type=peer_address, action="append", default=[], help="Contacto inicial host:puerto")
     start = parser.add_mutually_exclusive_group(required=True)
     start.add_argument("--start-at", type=float, help="Hora Unix de inicio común del episodio")
+    start.add_argument("--start-file", type=Path, help="Archivo con la hora común publicada por Compose")
     start.add_argument("--local", action="store_true", help="Recibir la hora desde el lanzador local")
 
     try:

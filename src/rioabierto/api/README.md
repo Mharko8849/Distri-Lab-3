@@ -6,6 +6,9 @@ Si pierden la conexión entre sí, pueden mostrar alturas distintas hasta sincro
 
 ## Arranque
 
+Con `docker compose up --build` las dos API ya se inician dentro de N1 y N2.
+Para usar Python directamente en el equipo, sigue estos pasos.
+
 Desde la raíz del repositorio, con el entorno virtual activo:
 
 ```bash
@@ -70,6 +73,19 @@ python -I verifier/verify.py data/S5-0.json --genesis data/runs/base-42/genesis.
 
 Para la ejecución corta cambia el génesis a `data/runs/api-01/genesis.json`.
 Dos ejecuciones nuevas tienen claves distintas aunque compartan semilla.
+
+### Verificar una lectura del despliegue con Compose
+
+Antes de cerrar el proyecto, copia el génesis desde el preparador. En una instalación
+limpia crea primero `data/` en el host. El verificador requiere las dependencias de
+`verifier/requirements.txt`.
+
+```bash
+mkdir -p data
+docker compose cp prepare:/data/run/genesis.json data/compose-genesis.json
+curl -fsS http://127.0.0.1:8001/proof/S5:0 -o data/compose-proof.json
+python -I verifier/verify.py data/compose-proof.json --genesis data/compose-genesis.json
+```
 
 ## Consultas sin resultados y errores
 

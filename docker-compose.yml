@@ -1,0 +1,150 @@
+# Cada nodo ve el génesis y el reloj común, su entrada y su propia cadena
+x-public: &public
+  type: volume
+  source: episode
+  target: /public
+  read_only: true
+  volume: {subpath: public, nocopy: true}
+
+x-input: &input
+  type: volume
+  source: episode
+  target: /node/input
+  read_only: true
+
+x-storage: &storage
+  type: volume
+  source: episode
+  target: /node/storage
+
+x-node: &node
+  image: ${COMPOSE_PROJECT_NAME}-node
+  pull_policy: never
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  depends_on:
+    prepare:
+      condition: service_healthy
+
+services:
+  prepare:
+    build:
+      context: .
+      target: prepare
+    command: ["--seed", "${SEED:-42}", "--duration-hours", "${DURATION_HOURS:-24}", "--time-scale", "${TIME_SCALE:-300}"]
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - episode:/data
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/prepared"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  n1:
+    <<: *node
+    # Esta imagen sirve para los doce procesos
+    build:
+      context: .
+      target: node
+    command: ["--advertised-host", "n1", "--peer", "n2:9000"]
+    ports: ["127.0.0.1:${N1_PORT:-8001}:8001"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/N1/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/N1/storage, nocopy: true}}
+
+  n2:
+    <<: *node
+    command: ["--advertised-host", "n2", "--peer", "n1:9000"]
+    ports: ["127.0.0.1:${N2_PORT:-8002}:8002"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/N2/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/N2/storage, nocopy: true}}
+
+  s0:
+    <<: *node
+    command: ["--advertised-host", "s0", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S0/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S0/storage, nocopy: true}}
+
+  s1:
+    <<: *node
+    command: ["--advertised-host", "s1", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S1/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S1/storage, nocopy: true}}
+
+  s2:
+    <<: *node
+    command: ["--advertised-host", "s2", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S2/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S2/storage, nocopy: true}}
+
+  s3:
+    <<: *node
+    command: ["--advertised-host", "s3", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S3/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S3/storage, nocopy: true}}
+
+  s4:
+    <<: *node
+    command: ["--advertised-host", "s4", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S4/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S4/storage, nocopy: true}}
+
+  s5:
+    <<: *node
+    command: ["--advertised-host", "s5", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S5/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S5/storage, nocopy: true}}
+
+  s6:
+    <<: *node
+    command: ["--advertised-host", "s6", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S6/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S6/storage, nocopy: true}}
+
+  s7:
+    <<: *node
+    command: ["--advertised-host", "s7", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S7/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S7/storage, nocopy: true}}
+
+  s8:
+    <<: *node
+    command: ["--advertised-host", "s8", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S8/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S8/storage, nocopy: true}}
+
+  s9:
+    <<: *node
+    command: ["--advertised-host", "s9", "--peer", "n1:9000", "--peer", "n2:9000"]
+    volumes:
+      - *public
+      - {<<: *input, volume: {subpath: run/nodes/S9/input, nocopy: true}}
+      - {<<: *storage, volume: {subpath: run/nodes/S9/storage, nocopy: true}}
+
+volumes:
+  episode:

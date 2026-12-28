@@ -10,6 +10,35 @@
 - [Preparación y ejecución local de la red con 12 procesos](src/rioabierto/node/README.md)
 - [API HTTP y cinco endpoints](src/rioabierto/api/README.md)
 
+## Dockerfile y Docker Compose
+
+Desde la raíz del repositorio, con Docker Engine y el complemento Compose instalados:
+
+```bash
+docker compose up --build
+```
+
+Compose prepara las claves y las series, espera a que se conecten los doce nodos y
+arranca el episodio de 24 horas simuladas con semilla 42 a 300× (unos 4,8 minutos).
+El servicio temporal `prepare` termina con código 0 al publicar la hora común.
+Los doce nodos siguen disponibles después de confirmar el último bloque.
+
+En otra terminal, desde la misma carpeta:
+
+```bash
+docker compose ps -a
+curl -fsS http://127.0.0.1:8001/status
+curl -fsS http://127.0.0.1:8002/status
+make check-mounts
+```
+
+N1 y N2 publican la [API](src/rioabierto/api/README.md) en `8001` y `8002`.
+`make check-mounts` revisa los archivos y permisos desde cada contenedor.
+Ejecuta `docker compose down` para cerrar la red y conservar los datos.
+Consulta [volúmenes, reinicios y episodios nuevos](src/rioabierto/node/README.md#despliegue-con-compose)
+para cambiar la semilla o la escala. Se necesita soporte de `volume.subpath`;
+el despliegue se probó con Docker Engine 29.10.2 y Compose 5.8.1 en Linux.
+
 ## Red local
 
 Con Python 3.11 o superior y las dependencias de `requirements.txt` instaladas, ejecuta
