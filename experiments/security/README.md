@@ -7,7 +7,7 @@ Desde la raíz, en el entorno virtual de Python 3.11+ del proyecto, ejecutar:
 ```bash
 python -m pip install -r requirements-dev.txt -r requirements-experiments.txt
 make test
-make experiments
+make security
 ```
 
 Sin Make, fijar `PYTHONPATH=src` (en PowerShell, `$env:PYTHONPATH="src"`) y ejecutar

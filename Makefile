@@ -31,6 +31,13 @@ test-integration:
 test-panel:
 	node --test tests/unit/api/panel.mjs
 
-.PHONY: experiments
-experiments:
-	PYTHONPATH=src $(PYTHON) -m experiments.security --seed 42
+SEED ?= 42
+
+.PHONY: experiments security performance
+experiments: security performance
+
+security:
+	PYTHONPATH=src $(PYTHON) -m experiments.security --seed $(SEED)
+
+performance:
+	PYTHONPATH=src $(PYTHON) -m experiments.performance --seed $(SEED)

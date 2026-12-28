@@ -10,6 +10,7 @@
 - [Preparación y ejecución local de la red con 12 procesos](src/rioabierto/node/README.md)
 - [API HTTP y cinco endpoints](src/rioabierto/api/README.md)
 - [Panel de visualización](#panel-de-visualización)
+- [Rendimiento, escalabilidad y particiones](experiments/performance/README.md)
 
 ## Dockerfile y Docker Compose
 
@@ -148,6 +149,25 @@ abrir, reabrir o actualizar un PR y al subir cambios a `develop` o `main`:
 **Pruebas con Python 3.11** (`make test`, incluida la integración) y **Pruebas del
 panel** (`make test-panel`, Node.js 22). Node.js solo hace falta para probar el
 JavaScript. Antes de fusionar, revisa ambos resultados en **Checks** del PR.
+
+## Experimentos
+
+Desde la raíz, en el entorno virtual:
+
+```bash
+python -m pip install -r requirements-experiments.txt
+make experiments SEED=42
+```
+
+`make security` reproduce A1–A5 y la curva de R2. `make performance` mide las redes
+de 12, 22 y 42 procesos, compara el tráfico con y sin deduplicación y repite A3 con
+doce procesos y cambio automático de ronda. `make experiments` ejecuta ambos grupos
+y reemplaza sus resultados de ejemplo. Usa una máquina sin otras pruebas de carga
+durante las mediciones.
+
+[Método y límites de las mediciones](experiments/performance/README.md) ·
+[CSV y figuras de rendimiento](results/performance) ·
+[CSV y figuras de seguridad](results/security)
 
 ## Validación y seguridad
 

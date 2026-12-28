@@ -62,7 +62,8 @@ def _load_readings(path: Path, node_id: str) -> list[dict]:
 class Node:
 
     def __init__(self, directory: Path, genesis_path: Path, *, host: str, port: int,
-                 seeds: list[tuple[str, int]], advertised_host: str | None = None):
+                 seeds: list[tuple[str, int]], advertised_host: str | None = None,
+                 membership_class: type[Membership] = Membership):
 
         inputs = directory / "input"
         config = json.loads((inputs / "node.json").read_text(encoding="utf-8"))
@@ -81,7 +82,8 @@ class Node:
             self.node_id, self.ledger, private_key_hex=self._private_key,
             send_broadcast=self._send, request_sync=self._sync, time_scale=self.clock.time_scale,
         )
-        self.member = Membership(
+        # En los experimentos usamos la misma red con registros de tiempo y cortes controlados
+        self.member = membership_class(
             self.node_id, host, port, seeds=seeds, advertised_host=advertised_host,
             on_broadcast=self.engine.handle_broadcast, chain_backend=self.ledger,
             gossip_interval=0.25, heartbeat_interval=0.25, broadcast_fanout=4,
