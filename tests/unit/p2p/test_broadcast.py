@@ -19,7 +19,7 @@ async def _wait_for(condition):
             await asyncio.sleep(0.01)
 
 
-async def _nodes(stack, *names, fanout=3):
+async def _nodes(stack, *names, fanout=3, preferred_peer=None):
     nodes = {}
     delivered = {name: [] for name in names}
 
@@ -29,7 +29,8 @@ async def _nodes(stack, *names, fanout=3):
     for name in names:
         nodes[name] = await stack.enter_async_context(Membership(
             name, HOST, 0, gossip_interval=60, heartbeat_interval=60,
-            broadcast_fanout=fanout, on_broadcast=lambda event, node_id=name: record(event, node_id),
+            broadcast_fanout=fanout, preferred_peer=preferred_peer,
+            on_broadcast=lambda event, node_id=name: record(event, node_id),
         ))
     return nodes, delivered
 
@@ -134,6 +135,28 @@ def test_fanout_bounds_relays_and_skips_origin_and_previous_hop(monkeypatch):
             await _wait_for(lambda: sum(
                 event.message_id == local_id for events in delivered.values() for event in events
             ) == 3)
+
+    asyncio.run(run())
+
+
+def test_preferred_peer_uses_an_existing_fanout_slot(monkeypatch):
+    transmissions = _trace_sends(monkeypatch)
+
+    async def run():
+        async with AsyncExitStack() as stack:
+            nodes, delivered = await _nodes(stack, "A", "B", "C", "D", fanout=2,
+                                            preferred_peer=lambda event: "D")
+            await _set_neighbors(nodes, {"A": "BCD"})
+
+            # La selección inicial deja fuera a D a propósito
+            def choose(peers, count):
+                return sorted(peers, key=lambda peer: peer.node_id)[:count]
+
+            monkeypatch.setattr("rioabierto.p2p.membership.sample", choose)
+            await nodes["A"].broadcast("READING", {"timestamp": 0}, ttl=1)
+            await _wait_for(lambda: len(delivered["D"]) == 1)
+            assert len(transmissions) == 2
+            assert len(delivered["B"]) + len(delivered["C"]) <= 1
 
     asyncio.run(run())
 

@@ -1,0 +1,20 @@
+{
+  "seed": 42,
+  "source_sha256": "99e5bc474f8a1d08eba83404405e085b7b621c5b292793f62f238a287d784c2f",
+  "python": "3.15.3",
+  "platform": "Linux",
+  "stations": [
+    10,
+    20,
+    40
+  ],
+  "duration_hours": 2,
+  "time_scale": 300,
+  "fanout": 4,
+  "ttl": 8,
+  "quorum": 4,
+  "partition_scale": 1200,
+  "cut_s": 5.0,
+  "restore_s": 7.5,
+  "command": "PYTHONPATH=src python -m experiments.performance --seed 42"
+}

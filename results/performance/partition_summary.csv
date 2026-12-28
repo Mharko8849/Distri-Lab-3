@@ -1,0 +1,2 @@
+seed,stations,processes,blocks,generated,emitted,confirmed,received,expected,propagation_median_ms,propagation_p95_ms,confirmation_median_ms,confirmation_p95_ms,finality_mean_ms,block_mean_bytes,messages_per_reading
+42,10,12,2,236,236,215,2358,2596,31.369943,72.966004,2971.186808,4972.695647,151.5360035,36346.5,41.32203389830509

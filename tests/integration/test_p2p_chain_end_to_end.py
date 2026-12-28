@@ -1,12 +1,11 @@
 import asyncio
-import hashlib
 import json
+import shutil
+import subprocess
+import sys
 from contextlib import AsyncExitStack
 from copy import deepcopy
 from pathlib import Path
-
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from rioabierto.chain.consensus import ConsensusEngine
 from rioabierto.chain.crypto import sign_reading
@@ -20,63 +19,7 @@ HOST = "127.0.0.1"
 TIMING = {"gossip_interval": 0.03, "heartbeat_interval": 0.03, "chain_sync_timeout": 3.0}
 
 
-def _independent_verify_proof(proof_bundle: dict, trusted_genesis_header: dict) -> bool:
-    """Verificador autocontenido (sin usar código de los nodos) según la Sección 6."""
-    def canonical(obj: dict) -> bytes:
-        return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
-
-    def verify_ed25519(data: bytes, sig_hex: str, pub_hex: str) -> bool:
-        try:
-            pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex))
-            pub.verify(bytes.fromhex(sig_hex), data)
-            return True
-        except (InvalidSignature, ValueError):
-            return False
-
-    reading = proof_bundle["reading"]
-    stations = {s["station_id"]: s["public_key"] for s in trusted_genesis_header["stations"]}
-    station_pub = stations.get(reading["station_id"])
-    if station_pub is None:
-        return False
-
-    # (a) Firma de la estación sobre la lectura sin el campo signature
-    unsigned = {k: v for k, v in reading.items() if k != "signature"}
-    if not verify_ed25519(canonical(unsigned), reading["signature"], station_pub):
-        return False
-
-    # (b) Prueba de inclusión de Merkle desde la hoja hasta la raíz
-    current = hashlib.sha256(b"\x00" + canonical(reading)).digest()
-    for step in proof_bundle["merkle_proof"]:
-        sibling = bytes.fromhex(step["hash"])
-        if step["position"] == "left":
-            current = hashlib.sha256(b"\x01" + sibling + current).digest()
-        elif step["position"] == "right":
-            current = hashlib.sha256(b"\x01" + current + sibling).digest()
-        else:
-            return False
-    header = proof_bundle["header"]
-    if current.hex() != header["merkle_root"]:
-        return False
-
-    # (c) Hash de la cabecera
-    block_hash = proof_bundle["block_hash"]
-    if hashlib.sha256(canonical(header)).hexdigest() != block_hash:
-        return False
-
-    # (d) Quórum de validadores registrados en el bloque génesis
-    validators = {v["validator_id"]: v["public_key"] for v in trusted_genesis_header["validators"]}
-    quorum = (2 * len(validators)) // 3 + 1
-    valid_signers = set()
-    for entry in proof_bundle["signatures"]:
-        vid = entry["validator_id"]
-        if vid in valid_signers or vid not in validators:
-            continue
-        if verify_ed25519(block_hash.encode("utf-8"), entry["signature"], validators[vid]):
-            valid_signers.add(vid)
-    return len(valid_signers) >= quorum
-
-
-def test_six_nodes_p2p_consensus_late_sync_and_independent_verification():
+def test_six_nodes_p2p_consensus_late_sync_and_independent_verification(tmp_path):
     async def run():
         scenario = json.loads(SCENARIO_BASE.read_text(encoding="utf-8"))
         keypairs, genesis = build_seeded_network_keys(scenario, seed=42)
@@ -132,7 +75,7 @@ def test_six_nodes_p2p_consensus_late_sync_and_independent_verification():
                 if not seeds:
                     seeds = [(HOST, member.local_peer.port)]
 
-            # Esperar convergencia de vista parcial entre los 6 procesos
+            # Esperar a que los seis nodos se conozcan
             async with asyncio.timeout(5):
                 while any(len(m.peers) < 4 for m in members.values()):
                     await asyncio.sleep(0.02)
@@ -172,11 +115,26 @@ def test_six_nodes_p2p_consensus_late_sync_and_independent_verification():
 
             proof_bundle = late_ledger.get_reading_proof("S0:0")
             assert proof_bundle is not None
-            assert _independent_verify_proof(proof_bundle, genesis.header) is True
+            return genesis.header, proof_bundle
 
-            # Alterar 1 bit (un dígito) de la lectura debe rechazar la prueba
-            tampered_bundle = deepcopy(proof_bundle)
-            tampered_bundle["reading"]["ph"] += 1e-9
-            assert _independent_verify_proof(tampered_bundle, genesis.header) is False
+    genesis, proof = asyncio.run(run())
 
-    asyncio.run(run())
+    # Solo copiamos el verificador y los datos públicos, sin el código de los nodos
+    script = Path(__file__).resolve().parents[2] / "verifier" / "verify.py"
+    shutil.copyfile(script, tmp_path / "verify.py")
+    (tmp_path / "genesis.json").write_text(json.dumps(genesis), encoding="utf-8")
+    command = [sys.executable, "-I", "verify.py", "proof.json", "--genesis", "genesis.json"]
+
+    def check(bundle):
+        (tmp_path / "proof.json").write_text(json.dumps(bundle), encoding="utf-8")
+        return subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, timeout=10)
+
+    result = check(proof)
+    assert result.returncode == 0, result.stderr
+    assert "S0:0" in result.stdout
+
+    changed = deepcopy(proof)
+    changed["reading"]["ph"] += 1e-9
+    result = check(changed)
+    assert result.returncode == 1
+    assert "Firma de la estación inválida" in result.stderr

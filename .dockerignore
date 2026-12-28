@@ -1,2 +1,14 @@
+*
+!requirements.txt
+!src/
+!dashboard/
+!config/
+config/*
+!config/scenarios/
+config/scenarios/*
+!config/scenarios/base.json
+**/__pycache__/
+**/*.pyc
+**/*.md
 data/
 .venv/

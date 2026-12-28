@@ -240,18 +240,26 @@ class ConsensusEngine:
             if self._sync_task is None or self._sync_task.done():
                 self._sync_task = asyncio.create_task(self._run_sync())
 
-    async def _run_sync(self) -> None:
+    async def synchronize_chain(self) -> bool:
+        """Al cambiar de cadena reiniciamos la ronda para la nueva altura"""
         if self._request_sync is None:
-            return
+            return False
+        prev_height = self._ledger.height
+        prev_tip = self._ledger.tip_hash
         try:
-            prev_height = self._ledger.height
-            prev_tip = self._ledger.tip_hash
             await self._request_sync()
-            if self._ledger.height != prev_height or self._ledger.tip_hash != prev_tip:
-                async with self._lock:
-                    self._reset_round_state()
         except ChainUnavailable:
             logger.debug("Sincronización diferida en %s: menos de dos fuentes disponibles", self._node_id)
+            return False
+
+        if self._ledger.height != prev_height or self._ledger.tip_hash != prev_tip:
+            async with self._lock:
+                self._reset_round_state()
+        return True
+
+    async def _run_sync(self) -> None:
+        try:
+            await self.synchronize_chain()
         except Exception as error:
             logger.debug("Error al sincronizar cadena en %s: %s", self._node_id, error)
 

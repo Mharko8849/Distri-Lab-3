@@ -7,7 +7,7 @@ Desde la raíz, en el entorno virtual de Python 3.11+ del proyecto, ejecutar:
 ```bash
 python -m pip install -r requirements-dev.txt -r requirements-experiments.txt
 make test
-make experiments
+make security
 ```
 
 Sin Make, fijar `PYTHONPATH=src` (en PowerShell, `$env:PYTHONPATH="src"`) y ejecutar
@@ -80,9 +80,12 @@ Una semilla no basta para generalizar estos porcentajes.
 
 ![Verificación, partición, autorización y selección de cadena](../../results/security/red.png)
 
-* [A2](../../results/security/A2.csv). El verificador independiente de la prueba de integración acepta
-  el control y rechaza una lectura cuyo Mn cambió en 1 mg/L. La sincronización rechaza la firma inválida.
-  Repetir con el ejecutable externo del rol 5 cuando esté disponible.
+* [A2](../../results/security/A2.csv). El experimento guarda la cabecera del génesis y las dos
+  [pruebas de S0:0](../../results/security/A2/) y ejecuta [verify.py](../../verifier/README.md)
+  en un proceso separado. El control del bloque 1 verifica. Al aumentar Mn en 1 mg/L después de
+  firmar, falla la firma de la estación. El nodo nuevo descarta la copia alterada y alcanza la
+  altura 2 con el mismo hash final que la fuente válida. `initial_height` y `original` describen
+  la fuente al inicio, y `final_height` y `final_tip` corresponden al nodo tras la sincronización.
 * [A3](../../results/security/A3.csv). Se reagrupan los transportes conservando motores y registros.
   Con tres validadores frente a dos y quórum cuatro, el grupo del propositor emitió tres votos y el otro cero.
   Se conservó la seguridad a costa del progreso. Al reconectar y avanzar una ronda, los cinco coincidieron

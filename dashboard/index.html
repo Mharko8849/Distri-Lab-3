@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RíoAbierto · Monitoreo del río</title>
+  <link rel="icon" href="rio.svg">
+  <link rel="stylesheet" href="css/panel.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="brand"><img src="rio.svg" alt="" width="38" height="38">RíoAbierto</div>
+      <span class="descriptor">Calidad del agua</span>
+      <div class="connection">
+        <span id="node">Conectando</span>
+        <span class="blocks">
+          <svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+          <span id="height">Bloque —</span>
+        </span>
+        <button id="refresh" title="Actualizar datos" aria-label="Actualizar datos">
+          <svg viewBox="0 0 24 24"><path d="M21 10A9 9 0 1 0 19 18M21 4v6h-6"/></svg>
+        </button>
+        <button id="limits" aria-label="Umbrales" title="Umbrales">
+          <svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+          <span>Umbrales</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="notice" role="status" hidden></div>
+    <section aria-labelledby="map-title">
+      <div class="atlas">
+        <div class="row wrap heading">
+          <div>
+            <h1 id="map-title">Estado del <em>río</em></h1>
+            <span id="coverage"></span>
+          </div>
+          <div class="views" role="group" aria-label="Vista del río">
+            <button id="map" aria-pressed="true">
+              <svg viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>
+              Mapa
+            </button>
+            <button id="heat" aria-pressed="false">
+              <svg viewBox="0 0 24 24"><path d="M3 4h8M6 9h9M9 14h9M13 19h8" stroke-width="3"/></svg>
+              Propagación
+            </button>
+          </div>
+        </div>
+        <div class="map-scroll" tabindex="0" aria-label="Mapa lineal del río, desplazable de izquierda a derecha">
+          <div id="river">
+            <svg class="water" viewBox="0 0 1440 400" preserveAspectRatio="none" aria-hidden="true">
+              <defs><path id="course"/><linearGradient id="pulse"/></defs>
+              <use href="#course" stroke="url(#pulse)" stroke-width="23"/>
+              <use class="current" href="#course" stroke="#d7fffa" stroke-width="1.6" stroke-dasharray="3 28 14 39 6 30"/>
+            </svg>
+            <div id="stations"></div>
+          </div>
+        </div>
+        <div id="history" class="wrap" hidden>
+          <div id="matrix"></div>
+          <div id="axis"></div>
+          <div class="tip" id="cell" hidden></div>
+        </div>
+        <div class="row wrap key">
+          <div class="legend">
+            <span class="normal">Normal</span>
+            <span class="warning">Advertencia</span>
+            <span class="critical">Crítico</span>
+            <span class="flagged">FLAGGED</span>
+            <span class="missing">Sin datos</span>
+          </div>
+          <span class="flow">Aguas abajo <svg viewBox="0 0 30 12"><path d="M1 6h27m-5-5 5 5-5 5"/></svg></span>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="player wrap">
+          <button id="play" aria-label="Reproducir" title="Reproducir" disabled>
+            <svg viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></svg>
+          </button>
+          <div class="time">
+            <small>Hora simulada</small>
+            <output id="time" for="timeline">--:--</output>
+          </div>
+          <div class="track">
+            <input id="timeline" type="range" min="0" max="1" value="0" aria-label="Hora simulada" disabled>
+            <div id="ticks" aria-hidden="true"></div>
+          </div>
+          <button id="latest" class="plain" disabled>
+            <svg viewBox="0 0 24 24"><path d="m5 5 10 7-10 7zM19 5v14"/></svg>
+            Último dato
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap" aria-label="Series temporales">
+      <div class="row details">
+        <label class="selector">
+          <select id="station" aria-label="Seleccionar estación" disabled><option>Estación</option></select>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </label>
+        <span id="location"></span>
+        <span id="level" class="badge missing">Sin datos</span>
+        <div class="period" aria-label="Intervalo de los gráficos" role="group">
+          <button data-hours="3">3 h</button>
+          <button data-hours="6">6 h</button>
+          <button data-hours="12">12 h</button>
+          <button data-hours="0" aria-pressed="true">Todo</button>
+        </div>
+        <a id="csv" class="button" download>
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+          Descargar CSV
+        </a>
+      </div>
+      <div id="charts"></div>
+      <div class="record">
+        <span id="reading">Esperando lecturas confirmadas</span>
+        <a id="proof" download hidden>
+          <svg viewBox="0 0 24 24"><path d="m12 2 8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6"/></svg>
+          Descargar prueba
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dlg-title">
+    <form method="dialog">
+      <div class="row">
+        <h2 id="dlg-title">Umbrales del panel</h2>
+        <button aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+      </div>
+      <p>Valores ilustrativos del laboratorio. Se muestra el nivel más grave de los tres indicadores.</p>
+      <table>
+        <thead><tr><th>Indicador</th><th>Advertencia</th><th>Crítico</th></tr></thead>
+        <tbody id="thresholds"></tbody>
+      </table>
+      <p><b>Normal:</b> ningún indicador alcanza los umbrales.</p>
+      <p><b>FLAGGED:</b> la validación detectó una inconsistencia. El mapa prioriza esta marca y el detalle conserva el nivel medido.</p>
+      <p><b>Sin datos:</b> falta la muestra de esa hora. El gráfico deja un hueco.</p>
+      <p>El relieve y el color entre estaciones son ilustrativos. La vista Propagación muestra los estados de cada estación en cada instante confirmado.</p>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -58,6 +58,8 @@ Si se cumple el plazo, el contacto se retira de la vista. `member.peers` y los s
 
 El TTL indica cuántos saltos quedan. Cada envío consume un salto y un nodo que recibe TTL `0` entrega el evento localmente sin reenviarlo. El origen usa `8` saltos por defecto y puede ajustar el TTL en cada publicación. En cada envío se elige una muestra aleatoria de hasta `broadcast_fanout` pares disponibles, por defecto `3`. Se excluyen el emisor del último salto y el publicador original. La cobertura depende de la vista, el TTL, el fanout y los pares disponibles durante la difusión. El ID identifica el evento difundido y la validación de firmas sigue a cargo de la aplicación.
 
+La opción `preferred_peer(event)` permite reservar uno de esos cupos para un identificador que esté entre los destinos elegibles. Si devuelve `None` o el par no está disponible, se conserva la selección aleatoria. El [proceso de nodo](../node/README.md) usa esta opción para incluir al propositor al difundir lecturas, con un máximo de cuatro destinatarios.
+
 ## Sincronización de bloques
 
 Configura `Membership(..., chain_backend=backend)` y llama a `await member.synchronize_chain()` cuando el nodo se incorpore o vuelva a conectarse y su vista tenga al menos dos pares disponibles. `ChainUnavailable` indica que hay menos de dos fuentes disponibles o que se completaron menos de dos descargas. La llamada puede reintentarse cuando cambie la vista o los pares estabilicen sus cadenas.
