@@ -40,7 +40,9 @@ aceptación automática puede fallar al revalidarse. Conservarla aparte y usar d
   a t − 3600d/v ± 600 s. Dos intervalos por lado absorben desfase de muestreo y variación del tránsito.
   Con a = exp(−λd) se proyecta cada valor y como fondo + (y − fondo)·a. El mínimo y el máximo
   se amplían en κ·√((aσ_anterior)² + σ_local²), suponiendo errores independientes.
-  Los extremos se aceptan. Sin evidencia o en S0 se omite R2.
+  R2 compara la lectura directamente con los límites ampliados en las unidades de cada variable.
+  Ambos extremos se aceptan. Así se evita que dividir por el ruido combinado convierta un valor
+  justo en el límite en una falsa alarma por redondeo. Sin evidencia o en S0 se omite R2.
 * **R3.** Seis muestras consecutivas cubren 25 minutos entre extremos. Una varianza poblacional
   inferior a 10⁻¹⁰ en cualquiera de las tres variables indica congelamiento. El umbral está por
   debajo del ruido nominal, aunque el recorte a cero también puede producir repeticiones.

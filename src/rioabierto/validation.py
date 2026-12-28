@@ -57,19 +57,27 @@ class RiverValidator:
                     a["station_id"], delay, bg, factor, hypot(factor * sa, sb)
                 )
 
-        def residual(r, field):
-            """Distancia con signo a la envolvente sin margen, en sigmas."""
+        def compare_upstream(r, field):
+            """Devuelve la desviación para R3 y si la lectura queda fuera de R2"""
             link = links.get((r["station_id"], field))
             if not link:
-                return None
+                return None, False
             upstream, delay, bg, factor, sigma = link
             target = r["timestamp"] - delay
             values = [bg + (v[field] - bg) * factor
                       for t, v in series[upstream].items() if abs(t - target) <= DELTA]
             if not values:
-                return None
+                return None, False
+
             y = r[field]
-            return (y - min(max(y, min(values)), max(values))) / max(sigma, 1e-12)
+            lower = min(values)
+            upper = max(values)
+            margin = self.kappa * sigma
+
+            # Comparamos en las unidades de la lectura para evitar redondeos al dividir
+            outside = y < lower - margin or y > upper + margin
+            z = (y - min(max(y, lower), upper)) / max(sigma, 1e-12)
+            return z, outside
 
         current = {key(r): set() for r in candidate_readings}
         retro = {}
@@ -82,17 +90,28 @@ class RiverValidator:
                     window[1] and abs(r[field] - window[1][field]) > jump
                 ):
                     rules.add("R1")
-                z = residual(r, field)
-                if z is not None and abs(z) > self.kappa:
+
+                z, outside = compare_upstream(r, field)
+                if outside:
                     rules.add("R2")
+
                 if not all(window):
                     continue
                 if pvariance(v[field] for v in window) < 1e-10:
                     rules.add("R3")
                 if z is None or abs(z) <= 2:
                     continue
-                errors = [residual(v, field) for v in window]
-                if not all(e is not None and e * (1 if z > 0 else -1) > 2 for e in errors):
+
+                # Ya comprobamos la muestra actual, faltan las cinco anteriores
+                direction = 1 if z > 0 else -1
+                i = 1
+                while i < len(window):
+                    error, _ = compare_upstream(window[i], field)
+                    if error is None or error * direction <= 2:
+                        break
+                    i += 1
+
+                if i < len(window):
                     continue
                 rules.add("R3")
                 # La primera vecina aporta evidencia posterior sobre la cabecera del río.

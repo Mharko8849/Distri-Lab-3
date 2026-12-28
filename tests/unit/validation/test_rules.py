@@ -4,7 +4,7 @@ import json
 import subprocess
 import sys
 from copy import deepcopy
-from math import exp, hypot
+from math import exp, hypot, nextafter
 from pathlib import Path
 
 import pytest
@@ -48,14 +48,25 @@ def test_rules(genesis, rows, expected):
     assert evaluate(genesis, rows)[-1]["rules"] == expected
 
 
-def test_envelope_boundaries(genesis):
+@pytest.mark.parametrize("sign", [-1, 1], ids=["inferior", "superior"])
+def test_envelope_boundaries(genesis, sign):
     a = exp(-0.03 * 4)
     margin = 3 * hypot(a * .03, .15)
-    for sign in (-1, 1):
-        edge = .02 + 2*a + sign*margin
-        for offset, expected in [(-1e-8, []), (1e-8, ["R2"])]:
-            rows = [sample(0, mn=2.02), sample(8, "S1", edge + sign*offset)]
-            assert evaluate(genesis, rows)[1]["rules"] == expected
+    prediction = .02 + 2*a
+    edge = prediction + sign*margin
+
+    # Probamos el límite y los dos números representables más cercanos
+    inside = nextafter(edge, prediction)
+    outside = nextafter(edge, edge + sign)
+    cases = [(edge, []), (inside, []), (outside, ["R2"]),
+             (edge - sign*1e-8, []), (edge + sign*1e-8, ["R2"])]
+
+    i = 0
+    while i < len(cases):
+        value, expected = cases[i]
+        rows = [sample(0, mn=2.02), sample(8, "S1", value)]
+        assert evaluate(genesis, rows)[1]["rules"] == expected
+        i += 1
 
 
 def test_retroactive_once(genesis):
