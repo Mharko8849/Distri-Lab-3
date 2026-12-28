@@ -1,0 +1,1034 @@
+{
+  "reading_id": "S0:0",
+  "reading": {
+    "station_id": "S0",
+    "seq": 0,
+    "timestamp": 0,
+    "mn": 0.031658793272260795,
+    "cu": 0.0,
+    "ph": 7.936858748246516,
+    "signature": "ebc65106cd802064cc95284ed9bd388af04ebd0cc40079c205e08f4a491f2d1e2e311d8d85e9a2586659d3baf850d606840030350e3dec4e87865261ebe64201"
+  },
+  "merkle_proof": [
+    {
+      "position": "right",
+      "hash": "3e46aa946876e878bac9419c3edb4bd97a014901f8ba314aa08e793b68a541be"
+    },
+    {
+      "position": "right",
+      "hash": "f6832d20dfc3d82034984f26b80dae4313695bd116d184df715708bb3af49a5a"
+    },
+    {
+      "position": "right",
+      "hash": "10af326d66626e76932be461aef330f9e3ead863d51290a31ca11bd0b5236375"
+    },
+    {
+      "position": "right",
+      "hash": "331186b5c15e63f4c485c66270c2e8457c25c4655facf1fe3f93418118f24858"
+    },
+    {
+      "position": "right",
+      "hash": "e9f11f88167830e164b5e9ef527e665fa0c22cdad042662fbcd12a554f7f367d"
+    },
+    {
+      "position": "right",
+      "hash": "ddcb4c45bd94542bcf4bd67df98f930be803b2a51b514ebbdc131a1816e986c3"
+    },
+    {
+      "position": "right",
+      "hash": "5c4ead799dd9b8b37cb53fb79bb1849d7ad43400e95e303098f77d2262d2e266"
+    }
+  ],
+  "header": {
+    "height": 1,
+    "round": 0,
+    "prev_hash": "d222af2f6e3a598aab30cebf1e3e1d451cbf11ad4aaad7bd09982601a44c0332",
+    "window_start": 0,
+    "window_end": 3600,
+    "merkle_root": "0069f90f4dba028093065954309dced9bac44d005f6af20ea51313cb6014c28b",
+    "proposer": "S5",
+    "flags": [
+      {
+        "station_id": "S0",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 0,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 1,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 2,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 3,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 4,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 5,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 6,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 7,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 8,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 9,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 10,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S0",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S1",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S2",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S3",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S4",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S5",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S6",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S7",
+        "seq": 11,
+        "rules": [
+          "R3"
+        ],
+        "status": "FLAGGED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S8",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      },
+      {
+        "station_id": "S9",
+        "seq": 11,
+        "rules": [],
+        "status": "ACCEPTED",
+        "retroactive": false
+      }
+    ]
+  },
+  "block_hash": "3376c2acaea674f766cc368448f0a0ac0f66f78f055990f339ee8bf4e85ed1dd",
+  "signatures": [
+    {
+      "validator_id": "N1",
+      "signature": "477d82dc3bdf5545050e7de89009bd3c1cf61270c85a410166da3c0a1a06ec778c1910d84d83fdf59e997387bf117191140ea75e801d1c5e28045a082a15c606"
+    },
+    {
+      "validator_id": "S2",
+      "signature": "ba92bb9cd75701a840934aae814159274815b103b1659dc45ea2be370cbd5c900955ba45ee83a8e05c88c8f2bec1b43bc5fe372c8675a85a9c91e3c641006202"
+    },
+    {
+      "validator_id": "S5",
+      "signature": "710677f8832ce1b83acbb5b13b08da2d2bffa55c46ddf7000df95d6f93ce9164fdfbeb37f31832c4271e95be1c1dfd56dd488ce34500589e9c8074c4adf3710b"
+    },
+    {
+      "validator_id": "S8",
+      "signature": "721a8e7d3c7bf2398a1149079eedfd7727b33086e62d8ac6c898a36855b4f3624ffcf4a6c23718a9bc9392f674f8606f553a7367e09f083009d5eb1d2c8b7906"
+    }
+  ],
+  "genesis_header": {
+    "height": 0,
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "stations": [
+      {
+        "station_id": "S0",
+        "sensor_class": "mining",
+        "position_km": 0,
+        "public_key": "991181c9914cbddfcc1fea70581e47078794175fa2f699f74f282d64161c229c"
+      },
+      {
+        "station_id": "S1",
+        "sensor_class": "citizen",
+        "position_km": 4,
+        "public_key": "b7617474fd4cf49e497ed16cfca6e0571e14d90992a184e35ee9303faed1d7bf"
+      },
+      {
+        "station_id": "S2",
+        "sensor_class": "institutional",
+        "position_km": 9,
+        "public_key": "fa4d404f95303f4fe8ec70e152a92a328fa60fb0e943beb8a4ddfbc1b3365dd9"
+      },
+      {
+        "station_id": "S3",
+        "sensor_class": "citizen",
+        "position_km": 15,
+        "public_key": "d48d0096b1a1c32c48f75d467b4a0955c792c9283c83fcdd335dcf5991f701d2"
+      },
+      {
+        "station_id": "S4",
+        "sensor_class": "citizen",
+        "position_km": 22,
+        "public_key": "40e5ccd27efd511e331fcf6b365bad4bfa9ebfa811a3eeedfd913c14ff311c75"
+      },
+      {
+        "station_id": "S5",
+        "sensor_class": "institutional",
+        "position_km": 30,
+        "public_key": "872f9f71191d8ad23e588127cc7588c4a46ec1aba98f41566f902964f69c98e1"
+      },
+      {
+        "station_id": "S6",
+        "sensor_class": "citizen",
+        "position_km": 41,
+        "public_key": "c2b47f384f5d543f925c6fc2b4a6b3cc9859dd1606d2510ed0f686ea6fb0ba5d"
+      },
+      {
+        "station_id": "S7",
+        "sensor_class": "citizen",
+        "position_km": 52,
+        "public_key": "a7f5ad39f9aba1d0e7f6c4190e22a7bce79d05d01469baf162128f9e2507ea75"
+      },
+      {
+        "station_id": "S8",
+        "sensor_class": "institutional",
+        "position_km": 63,
+        "public_key": "750250563feec1b2e10ec2e4b6ae2fa13cf9ee68c1136f78ccc72f249dc91ec0"
+      },
+      {
+        "station_id": "S9",
+        "sensor_class": "citizen",
+        "position_km": 75,
+        "public_key": "ef4b9fd26d2227102db9c5c9cb0d21c069ce4649695bee48d95559f9d621f792"
+      }
+    ],
+    "validators": [
+      {
+        "validator_id": "S2",
+        "public_key": "fa4d404f95303f4fe8ec70e152a92a328fa60fb0e943beb8a4ddfbc1b3365dd9"
+      },
+      {
+        "validator_id": "S5",
+        "public_key": "872f9f71191d8ad23e588127cc7588c4a46ec1aba98f41566f902964f69c98e1"
+      },
+      {
+        "validator_id": "S8",
+        "public_key": "750250563feec1b2e10ec2e4b6ae2fa13cf9ee68c1136f78ccc72f249dc91ec0"
+      },
+      {
+        "validator_id": "N1",
+        "public_key": "94d0cbff909c5eafecea73b7abab0ab4c665fb98923efeb036f0dad2ee02a7a5"
+      },
+      {
+        "validator_id": "N2",
+        "public_key": "a9bb2c116d504994b91bcb5cd9f0277bcdb9636feab6886d433b9053c0447c11"
+      }
+    ],
+    "nominal_params": {
+      "time": {
+        "duration_hours": 24,
+        "sample_interval_minutes": 5,
+        "samples_per_block": 12
+      },
+      "river": {
+        "velocity_km_per_hour": 6.0,
+        "event": {
+          "start_hour": 2,
+          "rise_hours": 1,
+          "plateau_hours": 3,
+          "decay_time_constant_hours": 2
+        },
+        "mn": {
+          "background_mg_per_l": 0.02,
+          "delta_mg_per_l": 7.0,
+          "attenuation_per_km": 0.03
+        },
+        "cu": {
+          "background_mg_per_l": 0.005,
+          "delta_mg_per_l": 1.2,
+          "attenuation_per_km": 0.06
+        },
+        "ph": {
+          "background": 7.8,
+          "delta": -3.0,
+          "attenuation_per_km": 0.04,
+          "diurnal_cycle": {
+            "amplitude": 0.15,
+            "period_hours": 24,
+            "phase_shift_hours": 15
+          }
+        }
+      },
+      "sensor_noise_stddev": {
+        "mining": {
+          "ph": 0.05,
+          "mn_mg_per_l": 0.03,
+          "cu_mg_per_l": 0.01
+        },
+        "institutional": {
+          "ph": 0.05,
+          "mn_mg_per_l": 0.03,
+          "cu_mg_per_l": 0.01
+        },
+        "citizen": {
+          "ph": 0.2,
+          "mn_mg_per_l": 0.15,
+          "cu_mg_per_l": 0.05
+        }
+      }
+    }
+  }
+}

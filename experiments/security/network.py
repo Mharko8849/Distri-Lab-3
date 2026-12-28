@@ -1,17 +1,20 @@
 """Experimentos locales con nodos TCP en puertos efímeros de loopback."""
 import asyncio
+import json
+import subprocess
+import sys
 from collections import Counter
 from contextlib import AsyncExitStack
 from copy import deepcopy
+from pathlib import Path
 
 from rioabierto.chain.consensus import ConsensusEngine
 from rioabierto.chain.crypto import derive_keypair, sign_reading, verify_reading_signature
 from rioabierto.chain.ledger import Ledger
 from rioabierto.p2p.chain_sync import ChainCandidate, ChainSnapshot
 from rioabierto.p2p.membership import Membership
-from tests.integration.test_p2p_chain_end_to_end import _independent_verify_proof
 
-from .detection import export
+from .detection import OUT, export
 
 
 async def wait_until(condition):
@@ -90,6 +93,34 @@ class Source:
         return self.snapshot
 
 
+def verify_copies(genesis, proof):
+    # El génesis se guarda desde la configuración original de la red
+    folder = OUT / "A2"
+    folder.mkdir(parents=True, exist_ok=True)
+    trusted = folder / "genesis.json"
+    trusted.write_text(json.dumps(genesis.header, indent=2) + "\n", encoding="utf-8")
+    script = Path(__file__).resolve().parents[2] / "verifier" / "verify.py"
+
+    changed = deepcopy(proof)
+    changed["reading"]["mn"] += 1
+    cases = [("control", proof, 0), ("alterada", changed, 1)]
+    log = []
+    i = 0
+    while i < len(cases):
+        name, bundle, expected = cases[i]
+        path = folder / f"{name}.json"
+        path.write_text(json.dumps(bundle, indent=2) + "\n", encoding="utf-8")
+        command = [sys.executable, "-I", script, path, "--genesis", trusted]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+        message = (result.stdout or result.stderr).strip()
+        if result.returncode != expected or (expected == 1 and "Firma de la estación inválida" not in message):
+            raise RuntimeError(f"Resultado inesperado en A2 ({name}): {message}")
+
+        log.append(dict(copy=name, verified=result.returncode == 0, verifier=message))
+        i += 1
+    return log
+
+
 async def copies(genesis, chain):
     blocks = chain.blocks[:3]
     valid = Source(blocks)
@@ -97,13 +128,7 @@ async def copies(genesis, chain):
     corrupt.snapshot.blocks[1].block["readings"][0]["mn"] += 1
     rid = blocks[1].block["readings"][0]
     proof = chain.get_reading_proof(f"{rid['station_id']}:{rid['seq']}")
-    changed = deepcopy(proof)
-    changed["reading"]["mn"] += 1
-    log = []
-    for name, bundle in [("control", proof), ("alterada", changed)]:
-        ok = _independent_verify_proof(bundle, genesis.header)
-        assert ok == (name == "control")
-        log.append(dict(copy=name, verified=ok, original=valid.snapshot.tip))
+    log = verify_copies(genesis, proof)
     rows = []
     for case, other in [("alterada", corrupt), ("parcial", Source(blocks[:2]))]:
         for reverse in (False, True):
@@ -122,6 +147,11 @@ async def copies(genesis, chain):
             reason = dict(target.rejected_candidates).get(case, "válida de menor altura")
             rows.append(dict(source=case, first=order[0], reason=reason,
                              height=target.height, tip=target.tip_hash))
+    i = 0
+    while i < len(log):
+        log[i].update(initial_height=blocks[-1].header["height"], original=valid.snapshot.tip,
+                      final_height=rows[0]["height"], final_tip=rows[0]["tip"])
+        i += 1
     log[0]["sync"] = "adoptada"
     log[1]["sync"] = rows[0]["reason"]
     export("A2", log)
