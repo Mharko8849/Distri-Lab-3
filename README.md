@@ -7,7 +7,15 @@
 - [Transporte P2P y formato de los mensajes](src/rioabierto/p2p/README.md)
 - [Cadena permisionada, árbol de Merkle y consenso PoA](src/rioabierto/chain/README.md)
 - [Verificador independiente de lecturas y ejemplo de A2](verifier/README.md)
-- [Preparación de claves, génesis y lecturas por nodo](src/rioabierto/node/README.md)
+- [Preparación y ejecución local de la red con 12 procesos](src/rioabierto/node/README.md)
+
+## Red local
+
+Con Python 3.11 o superior y las dependencias de `requirements.txt` instaladas, ejecuta
+`make run` desde la raíz. Prepara el escenario base, inicia un proceso por nodo y muestra
+la altura, las lecturas confirmadas y el hash final. El episodio dura unos 4,8 minutos
+a escala 300×. Para una [prueba corta](src/rioabierto/node/README.md#ejecutar-la-red-local)
+usa una carpeta de ejecución diferente.
 
 ## Pruebas e integración continua
 

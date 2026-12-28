@@ -62,6 +62,7 @@ class Membership:
         heartbeat_interval: float = 1.0,
         peer_timeout: float = 3.0,
         broadcast_fanout: int = 3,
+        preferred_peer: Callable[[Broadcast], str | None] | None = None,
         on_message: Callable[[Message], Awaitable[None]] | None = None,
         on_broadcast: Callable[[Broadcast], Awaitable[None]] | None = None,
         chain_backend: ChainBackend | None = None,
@@ -95,6 +96,7 @@ class Membership:
         self._heartbeat_interval = heartbeat_interval
         self._peer_timeout = peer_timeout
         self._broadcast_fanout = broadcast_fanout
+        self._preferred_peer = preferred_peer
         self._on_message = on_message
         self._on_broadcast = on_broadcast
         self._metrics = metrics
@@ -179,6 +181,17 @@ class Membership:
             local = self.local_peer
             eligible = [peer for peer in self.peers if peer.node_id not in (previous_hop, event.origin)]
             targets = sample(eligible, min(len(eligible), self._broadcast_fanout))
+            # Si la aplicación conoce un destino prioritario, ocupa uno de los cupos
+            if self._preferred_peer is not None and len(eligible) > len(targets):
+                preferred = self._preferred_peer(event)
+                i = 0
+                while preferred is not None and i < len(eligible):
+                    peer = eligible[i]
+                    if peer.node_id == preferred and peer not in targets:
+                        targets[-1] = peer
+                        break
+                    i += 1
+
             forwarded = asdict(event)
             forwarded["ttl"] -= 1
             wire = Message(BROADCAST_TYPE, local.node_id, forwarded)
