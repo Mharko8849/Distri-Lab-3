@@ -56,20 +56,7 @@ altura y, en empate, la de menor hash final. Los mensajes repetidos no disparan 
 
 ### 1. Inyección de reglas R1, R2 y R3 (`SpatialValidator`)
 
-Implementa una clase con el método `evaluate_block` y pásala a `Ledger(genesis, spatial_validator=tu_validador)`:
-
-```python
-from rioabierto.p2p.chain_sync import ChainBlock
-
-class RiverSpatialValidator:
-    def evaluate_block(
-        self,
-        genesis_header: dict,
-        prior_blocks: tuple[ChainBlock, ...],
-        candidate_readings: tuple[dict, ...],
-    ) -> list[dict]:
-        ...
-```
+Por defecto, `Ledger(genesis)` usa [RiverValidator](../validation.py). Las pruebas pueden inyectar otra implementación mediante `spatial_validator`. Todos los pares deben compartir las mismas reglas y umbrales.
 
 **Qué recibe exactamente `evaluate_block`:**
 - `genesis_header`: diccionario del génesis con:
@@ -109,7 +96,7 @@ from rioabierto.chain import ConsensusEngine, Ledger, build_seeded_network_keys
 from rioabierto.p2p.membership import Membership
 
 keypairs, genesis = build_seeded_network_keys(scenario, seed=42)
-ledger = Ledger(genesis, spatial_validator=validator, storage=storage)
+ledger = Ledger(genesis, storage=storage)
 
 async def send_bc(msg_type: str, payload: dict) -> str:
     return await member.broadcast(msg_type, payload, ttl=8)

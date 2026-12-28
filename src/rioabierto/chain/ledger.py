@@ -18,7 +18,8 @@ from .genesis import validate_genesis_block
 from .merkle import build_merkle_proof, compute_merkle_root
 from .models import proposer_for, quorum_size, reading_id, reading_key, reading_sort_key
 from .storage import ChainStorage
-from .validation_port import AcceptAllValidator, SpatialValidator, validate_flags_structure
+from rioabierto.validation import RiverValidator
+from .validation_port import SpatialValidator, validate_flags_structure
 
 BLOCK_HEADER_KEYS = frozenset({
     "height",
@@ -60,7 +61,7 @@ class Ledger:
         validate_genesis_block(genesis)
         self._genesis = deepcopy(genesis)
         self._genesis_hash = self._genesis.block["block_hash"]
-        self._spatial_validator: SpatialValidator = spatial_validator or AcceptAllValidator()
+        self._spatial_validator: SpatialValidator = spatial_validator or RiverValidator()
         self._storage = storage
 
         self._stations_by_id: dict[str, dict] = {

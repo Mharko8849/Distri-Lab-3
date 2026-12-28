@@ -1,0 +1,5 @@
+source,first,reason,height,tip
+alterada,completa,Bloque 1 inválido: Firma inválida en lectura de S0,2,74be35e5449bf75c5d0a97283406d8dd4da63f1af4adcc4c48e947332997f9c8
+alterada,alterada,Bloque 1 inválido: Firma inválida en lectura de S0,2,74be35e5449bf75c5d0a97283406d8dd4da63f1af4adcc4c48e947332997f9c8
+parcial,completa,válida de menor altura,2,74be35e5449bf75c5d0a97283406d8dd4da63f1af4adcc4c48e947332997f9c8
+parcial,parcial,válida de menor altura,2,74be35e5449bf75c5d0a97283406d8dd4da63f1af4adcc4c48e947332997f9c8

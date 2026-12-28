@@ -1,0 +1,3 @@
+seed,scenario,tp,fp,fn,tn,tpr,fpr,delay_s
+42,control,0,0,0,288,N/A,0.0,N/A
+42,A1,36,1,0,251,1.0,0.003968253968253968,3600
