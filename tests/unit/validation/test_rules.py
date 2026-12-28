@@ -108,3 +108,20 @@ def test_negative_vote(error):
             proposer_signature=sign_block_hash(digest, keys["S5"][0])))
         assert len(bus.engines["S2"].get_no_votes(1, 0, digest)) >= 4
     asyncio.run(run())
+
+
+def test_drift_and_recovery(genesis):
+    source = [sample(i, ph=7.8+i*.001) for i in range(7)]
+    drift = [sample(i+8, "S1", mn=.02+i*.001, ph=8.6+i*.01) for i in range(6)]
+    rows = source + drift + [sample(14, "S1")]
+    for r in rows:
+        r["cu"] += r["seq"] * .0001
+    flags = evaluate(genesis, rows)
+    assert "R3" not in flags[-3]["rules"]
+    assert "R3" in flags[-2]["rules"]
+    assert "R3" not in flags[-1]["rules"]
+
+
+def test_jump_across_blocks(genesis):
+    before = ChainBlock({"flags": []}, {"readings": [sample(11)]})
+    assert evaluate(genesis, [sample(12, mn=3)], before)[0]["rules"] == ["R1"]

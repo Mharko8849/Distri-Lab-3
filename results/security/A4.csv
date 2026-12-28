@@ -1,0 +1,5 @@
+station,signed,registered,admitted
+S1,True,True,True
+C101,True,False,False
+C102,True,False,False
+C103,True,False,False
