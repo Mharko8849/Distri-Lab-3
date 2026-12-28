@@ -1,20 +1,19 @@
-# Distri-Lab-3
+# RíoAbierto · Laboratorio 3 de Sistemas Distribuidos
 
-## RíoAbierto
+Diez estaciones miden pH, manganeso y cobre a lo largo de 75 km de río simulado.
+Cada estación firma sus lecturas y las difunde por TCP. Cinco validadores revisan
+los datos y confirman cada bloque con al menos cuatro firmas. Los nodos completos
+N1 y N2 permiten consultar la cadena y descargar una prueba de cada lectura.
 
-- [Simulador del río: ejecución, pruebas y formato de las lecturas](src/rioabierto/simulation/README.md)
-- [Escenarios de 10, 20 y 40 estaciones, parámetros del río y fallas](config/scenarios/README.md)
-- [Transporte P2P y formato de los mensajes](src/rioabierto/p2p/README.md)
-- [Cadena permisionada, árbol de Merkle y consenso PoA](src/rioabierto/chain/README.md)
-- [Verificador independiente de lecturas y ejemplo de A2](verifier/README.md)
-- [Preparación y ejecución local de la red con 12 procesos](src/rioabierto/node/README.md)
-- [API HTTP y cinco endpoints](src/rioabierto/api/README.md)
-- [Panel de visualización](#panel-de-visualización)
-- [Rendimiento, escalabilidad y particiones](experiments/performance/README.md)
+[Arranque](#dockerfile-y-docker-compose) · [API y verificación](#consultar-y-verificar-una-lectura) ·
+[Parámetros](#escenario-base-y-parámetros) · [Panel](#panel-de-visualización) ·
+[Pruebas](#pruebas-e-integración-continua) · [Experimentos](#experimentos) ·
+[Equipo](#equipo-y-contribuciones)
 
 ## Dockerfile y Docker Compose
 
-Desde la raíz del repositorio, con Docker Engine y el complemento Compose instalados:
+Desde la raíz del repositorio, con Docker Engine, Compose con soporte de
+`volume.subpath` y los puertos 8001 y 8002 libres:
 
 ```bash
 docker compose up --build
@@ -25,7 +24,9 @@ arranca el episodio de 24 horas simuladas con semilla 42 a 300× (unos 4,8 minut
 El servicio temporal `prepare` termina con código 0 al publicar la hora común.
 Los doce nodos siguen disponibles después de confirmar el último bloque.
 
-En otra terminal, desde la misma carpeta:
+Abre el panel de [N1](http://127.0.0.1:8001/panel/) o
+[N2](http://127.0.0.1:8002/panel/). Para revisar el despliegue, espera a que
+aparezca `Nodos conectados: 12` y ejecuta en otra terminal desde la misma carpeta:
 
 ```bash
 docker compose ps -a
@@ -34,24 +35,117 @@ curl -fsS http://127.0.0.1:8002/status
 make check-mounts
 ```
 
-N1 y N2 publican la [API](src/rioabierto/api/README.md) en `8001` y `8002`.
-`make check-mounts` revisa los archivos y permisos desde cada contenedor.
-Ejecuta `docker compose down` para cerrar la red y conservar los datos.
-Consulta [volúmenes, reinicios y episodios nuevos](src/rioabierto/node/README.md#despliegue-con-compose)
-para cambiar la semilla o la escala. Se necesita soporte de `volume.subpath`;
-el despliegue se probó con Docker Engine 29.10.2 y Compose 5.8.1 en Linux.
+`make check-mounts` revisa los archivos y permisos desde cada contenedor de nodo.
+Al terminar el episodio, los dos `/status` deben mostrar `height: 24`,
+`state: "finished"` y el mismo `tip` (hash final). El despliegue se probó con
+Docker Engine 29.10.2 y Compose 5.8.1 en Linux.
+
+`docker compose down` cierra la red y conserva el volumen con las claves y la
+cadena. Para probar otra semilla sin perder esos datos, usa un proyecto distinto
+como en [volúmenes, reinicios y episodios nuevos](src/rioabierto/node/README.md#despliegue-con-compose).
+
+## Consultar y verificar una lectura
+
+Con Compose en marcha, espera a que `/status` indique una altura de al menos 1.
+La [API de solo lectura](src/rioabierto/api/README.md) admite consultas sin
+autenticación en ambos nodos. Este ejemplo toma los primeros diez minutos de S5
+en segundos simulados, con ambos extremos incluidos, y descarga la prueba de su
+primera lectura. Para comparar con N2 cambia el puerto a `8002`.
+
+```bash
+mkdir -p data
+API=http://127.0.0.1:8001
+curl -fsS "$API/stations"
+curl -fsS "$API/readings?station=S5&from=0&to=600"
+curl -fsS "$API/readings?station=S5&from=0&to=600&format=csv" -o data/S5.csv
+curl -fsS "$API/chain/headers?from=1"
+curl -fsS "$API/proof/S5:0" -o data/compose-proof.json
+docker compose cp prepare:/data/run/genesis.json data/compose-genesis.json
+```
+
+El génesis de confianza procede del preparador del episodio. Usar como única
+referencia el génesis incluido en la respuesta permitiría que el mismo servidor
+eligiera las claves aceptadas. Con Python 3.11 o superior, comprueba los archivos
+fuera de los nodos:
+
+```bash
+python -m venv .venv/verifier
+.venv/verifier/bin/python -m pip install -r verifier/requirements.txt
+.venv/verifier/bin/python -I verifier/verify.py data/compose-proof.json --genesis data/compose-genesis.json
+```
+
+Si la primera ventana incluye `S5:0`, el resultado es
+`Prueba válida: S5:0 en el bloque 1`. Si la consulta devuelve `404`, comprueba la altura y elige un
+`reading_id` presente en `/readings`. El [verificador independiente](verifier/README.md)
+comprueba el registro y la firma de la estación, la inclusión de la lectura en
+el árbol de Merkle, el hash de la cabecera y las firmas del quórum. Una prueba
+válida acredita autoría e integridad. El sensor aún podría haber comunicado un
+valor falso antes de firmarlo, como ocurre en [A1](results/security/A1.csv).
 
 ## Red local
 
-Con Python 3.11 o superior y las dependencias de `requirements.txt` instaladas, ejecuta
-`make run` desde la raíz. Prepara el escenario base, inicia un proceso por nodo y muestra
+Para ejecutar los procesos directamente en Linux, con Python 3.11 o superior y `make`:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+make run
+```
+
+`make run` prepara el escenario base, inicia un proceso por nodo y muestra
 la altura, las lecturas confirmadas y el hash final. El episodio dura unos 4,8 minutos
 a escala 300×. Para una [prueba corta](src/rioabierto/node/README.md#ejecutar-la-red-local)
 usa una carpeta de ejecución diferente.
 
 Para consultar la red durante el episodio y después del último bloque, usa `make api`.
 En otra terminal prueba `curl http://127.0.0.1:8001/status` para N1 o cambia el puerto
-a `8002` para N2. Cierra la red con `Ctrl+C`.
+a `8002` para N2. Cierra la red con `Ctrl+C`. Para verificar una prueba de esta
+ejecución, usa `data/runs/base-42/genesis.json`. Si Compose ya ocupa los puertos,
+ciérralo primero o [configura otros puertos](src/rioabierto/node/README.md#ejecutar-la-red-local).
+
+## Escenario base y parámetros
+
+| Componente | Configuración del despliegue |
+|---|---|
+| [Simulador](src/rioabierto/simulation/README.md) | Semilla 42, 24 h, una muestra cada 5 min, escala 300×. Un segundo real equivale a cinco minutos simulados |
+| [Río y sensores](config/scenarios/README.md) | S0 minera, S2/S5/S8 institucionales y seis ciudadanas. Pulso desde las 02:00, velocidad nominal 6 km/h. Mn y Cu en mg/L, pH adimensional |
+| [Red P2P](src/rioabierto/p2p/README.md) | N1 y N2 como contactos iniciales. Vista de hasta 8 pares, gossip a 2, pausas de 0,25 s entre rondas de gossip y de heartbeat, espera de respuesta de 3 s |
+| Difusión | Hasta 4 destinatarios por salto, TTL 8, deduplicación por `message_id`. Si está disponible, el propositor ocupa uno de los cuatro cupos para lecturas |
+| [Cadena y consenso](src/rioabierto/chain/README.md) | JSON canónico, SHA-256 y Ed25519. Ventanas de 12 intervalos, desde el inicio incluido hasta el fin excluido. PoA con S2, S5, S8, N1 y N2, quórum 4, cambio de ronda tras 2 s reales sin acuerdo |
+| [Validación](experiments/security/README.md#qué-decide-un-validador) | R1: rangos y saltos. R2: envolvente de la estación anterior con δ = 10 min y κ = 3. R3: congelamiento y deriva en seis muestras consecutivas |
+
+Con [el escenario base](config/scenarios/base.json) y semilla 42 se programan
+2.880 muestras. Las pérdidas de los sensores dejan 2.846 lecturas para emitir.
+Si una lectura llega tarde al propositor puede quedar fuera de su bloque.
+Repetir el escenario y la semilla reproduce las series en el mismo entorno.
+Cada despliegue nuevo genera claves aleatorias y puede producir otros hashes,
+tiempos y totales confirmados.
+
+**Ejemplo físico.** El pulso tarda `30 km / 6 km/h = 5 h` en alcanzar S5 en el
+modelo nominal. Llega a las 07:00 y alcanza la meseta a las 08:00. La
+[comprobación numérica de S5](src/rioabierto/simulation/README.md#comprobación-de-s5-a-las-0800)
+compara el ejemplo del enunciado con la serie que incluye variabilidad y ruido.
+Para seguir esa muestra hasta la cadena, busca `S5:96` una vez confirmado el
+bloque 9. Las 08:00 equivalen a 28.800 segundos simulados y abren la ventana
+de 08:00 a 09:00. Con semilla 42, la medición de Mn redondeada a seis decimales
+es 2,970348 mg/L. Reutiliza el entorno y el génesis de la
+[verificación con Compose](#consultar-y-verificar-una-lectura):
+
+```bash
+curl -fsS "http://127.0.0.1:8001/readings?station=S5&from=28800&to=28800"
+curl -fsS http://127.0.0.1:8001/proof/S5:96 -o data/S5-96.json
+.venv/verifier/bin/python -I verifier/verify.py data/S5-96.json --genesis data/compose-genesis.json
+```
+
+**Decisión de consenso.** El génesis fija quién puede votar. La prueba de
+autoridad (PoA) permite que las instituciones registradas aprueben bloques
+mediante firmas, sin la competencia de cómputo de la prueba de trabajo (PoW).
+En cada altura `h` y ronda `r` propone el validador de índice `(h + r) mod 5`
+en el orden del génesis, contando desde cero. Cada validador
+recalcula las marcas antes de votar. Al sincronizar, el nodo contrasta copias de
+al menos dos pares y elige la cadena válida de mayor altura. En caso de empate,
+gana la de menor hash final.
 
 ## Panel de visualización
 
@@ -134,6 +228,8 @@ pruebas sin levantar Compose.
 | R2 acepta el pulso nominal y detecta un subreporte de Mn en S1 | `integration/test_river_validation.py` |
 | Doce procesos distintos confirman el mismo bloque con quórum | `integration/test_node_processes.py` |
 | Cinco procesos, consultas HTTP a N1 y N2 y verificación independiente | `integration/test_http.py` |
+| Verificador externo, ruta de Merkle alterada y firmas insuficientes | `unit/verifier/test_verify.py` |
+| Cálculo de latencias, recepciones ausentes, partición y tráfico con y sin deduplicación | `unit/node/test_performance.py` |
 
 El control de R2 compara S0 a las 04:00 con S1 a las 04:40. Para esos 4 km, el
 [margen con κ = 3](experiments/security/README.md#qué-decide-un-validador) es de
@@ -169,10 +265,39 @@ durante las mediciones.
 [CSV y figuras de rendimiento](results/performance) ·
 [CSV y figuras de seguridad](results/security)
 
-## Validación y seguridad
+### Evidencia e interpretación
 
-[Reglas, parámetros, experimentos A1–A5 y aporte al informe](experiments/security/README.md) · [Resultados](results/security)
+| Experimento | Qué observar en los resultados de ejemplo con semilla 42 |
+|---|---|
+| [Escalabilidad](results/performance/scalability.png) | En dos horas simuladas por escenario, el P95 de propagación pasó de 69,9 ms con 10 estaciones a 1.572,8 ms con 40. El [resumen](results/performance/summary.csv) distingue primeras recepciones y lecturas confirmadas |
+| [Deduplicación](results/performance/dedup.csv) | Con 40 estaciones, el tráfico bajó de 113 a 78 mensajes por lectura en una topología controlada con TTL 6 y fanout 2 |
+| [A1: subreporte](results/security/A1.csv) | S0 firmó valores modificados entre las 03:00 y las 06:00. Se detectaron 36 de 36 intervenciones, con una falsa alarma y 60 min simulados hasta la primera alerta |
+| [A2: alteración histórica](results/security/A2.csv) | El verificador rechazó la [prueba modificada](results/security/A2/alterada.json) y la sincronización descartó la copia alterada. La cadena válida conservó su hash |
+| [A3: partición](results/performance/partition.csv) | Con 3 y 2 validadores, ningún grupo alcanzó 4 firmas. Los doce procesos conservaron el bloque 1 y confirmaron el mismo bloque 2 tras reconectarse. Quedaron fuera 21 de 236 lecturas |
+| [A4: Sybil](results/security/A4.csv) y [A5: sincronización](results/security/A5.csv) | Se rechazaron tres identidades ajenas al registro. Frente a una copia inválida o más corta se conservó la cadena válida de mayor altura |
+| [Sensibilidad de R2](results/security/deteccion.png) | En un ensayo separado en S1, reducir κ de 3 a 2,5 elevó las detecciones de 13 a 21 sobre 24 y las falsas alarmas de 1 a 4 sobre 253 |
 
-| Integrante | Rol | Responsabilidades |
+Los [experimentos de seguridad](experiments/security/README.md) explican los
+umbrales, las etiquetas y el cálculo de TPR, FPR y retardo. En A3, la ausencia
+de quórum evitó confirmaciones incompatibles durante el corte (*safety*) y
+detuvo el avance (*liveness*). El [ensayo con doce procesos](experiments/performance/README.md)
+comprueba la recuperación automática al cambiar de ronda. Aunque las cadenas
+volvieron a coincidir, el nuevo propositor no recibió a tiempo todas las lecturas.
+
+## Equipo y contribuciones
+
+| Nombre | Rol | Responsabilidades |
 | --- | --- | --- |
-| Benjahern | 4 | Validación espacial y temporal, integración con PoA, experimentos de seguridad y métricas de detección |
+| Marco Andrés Ortiz Santibáñez | 1 · Simulación y datos | Modelo del río, fallas, reloj, generador y CLI, verdad terreno y escenarios de 10, 20 y 40 estaciones |
+| Nicolás Sarabia Aguilera | 2 · Red P2P | Transporte TCP, membresía, gossip, detección de caídas, difusión, deduplicación, sincronización y métricas de tráfico |
+| Mateo Valle Lacourt | 3 · Cadena y consenso | Serialización canónica, firmas, Merkle, bloques, almacenamiento, consenso PoA, quórum y elección de cadena |
+| Benjamin Hernandez Mendez | 4 · Validación y seguridad | Reglas R1–R3, marcas retroactivas, integración con el voto PoA, ataques A1–A5 y métricas de detección |
+| Marco Andrés Ortiz Santibáñez | 5 · Plataforma, calidad y despliegue | Preparación y ejecución de nodos, API, verificador independiente, panel, Docker Compose, integración, CI y experimentos de rendimiento, escalabilidad y partición |
+
+**Separación de los roles 1 y 5.** Marco cubre ambos roles. El simulador entrega
+una serie sin firmar por estación y guarda `truth.jsonl` y `parameters.json`
+aparte para el evaluador. La plataforma prepara las claves y el génesis, monta
+en cada estación su propia entrada y arranca los procesos. Cada estación firma
+al emitir. Los validadores usan el génesis, la cadena previa y la propuesta;
+la API y el panel muestran los datos confirmados. Ningún nodo recibe la verdad
+terreno en sus montajes de Compose.
