@@ -19,12 +19,15 @@ async def _receive(process, event: str) -> dict:
     return message
 
 
-async def _launch(root: Path, node_id: str, seeds: list[int]):
+async def _launch(root: Path, node_id: str, seeds: list[int], api_port: int = 0):
 
     command = [
         sys.executable, "-m", "rioabierto.main", "--local",
         "--node-dir", str(root / "nodes" / node_id), "--genesis", str(root / "genesis.json"),
     ]
+    if node_id in ("N1", "N2"):
+        command.extend(["--api-port", str(api_port)])
+
     i = 0
     while i < len(seeds):
         command.extend(["--peer", f"127.0.0.1:{seeds[i]}"])
@@ -45,7 +48,8 @@ async def _close(process) -> None:
         await process.wait()
 
 
-async def run_local(root: Path, timeout: float = 600) -> list[dict]:
+async def run_local(root: Path, timeout: float = 600, *, api_port: int = 0,
+                    keep_alive: bool = False) -> list[dict]:
 
     # N1 y N2 sirven de contactos iniciales, después cada nodo mantiene su vista
     header = json.loads((root / "genesis.json").read_text(encoding="utf-8"))
@@ -61,11 +65,13 @@ async def run_local(root: Path, timeout: float = 600) -> list[dict]:
         async with asyncio.timeout(timeout):
             i = 0
             while i < len(ids):
-                process = await _launch(root, ids[i], seeds)
+                port = api_port + 1 if i == 1 and api_port else api_port
+                process = await _launch(root, ids[i], seeds, port)
                 processes.append(process)
                 if i < 2:
                     info = await _receive(process, "listening")
                     seeds.append(info["port"])
+                    print(f"API {ids[i]}: http://127.0.0.1:{info['api_port']}", flush=True)
                 i += 1
 
             elapsed = 0
@@ -101,7 +107,11 @@ async def run_local(root: Path, timeout: float = 600) -> list[dict]:
                 i += 1
 
             print(f"Hash final común: {results[0]['tip']}", flush=True)
-            return results
+
+        if keep_alive:
+            print("API disponible para consultas, pulsa Ctrl+C para cerrar la red", flush=True)
+            await asyncio.Event().wait()
+        return results
     finally:
         async with asyncio.TaskGroup() as tasks:
             i = 0
@@ -115,10 +125,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Levanta la red local de RíoAbierto por TCP")
     parser.add_argument("--run-dir", type=Path, default=Path("data/runs/base-42"))
     parser.add_argument("--timeout", type=float, default=600, help="Plazo en segundos reales")
+    parser.add_argument("--api-port", type=int, default=8001, help="Puerto HTTP de N1, N2 usa el siguiente")
+    parser.add_argument("--keep-alive", action="store_true", help="Mantener la red abierta para consultas")
     args = parser.parse_args()
+    if not 0 <= args.api_port <= 65534:
+        parser.error("El puerto HTTP inicial debe estar entre 0 y 65534")
 
     try:
-        asyncio.run(run_local(args.run_dir, args.timeout))
+        asyncio.run(run_local(args.run_dir, args.timeout, api_port=args.api_port, keep_alive=args.keep_alive))
     except TimeoutError:
         parser.error("Se agotó el tiempo de espera para completar el episodio")
     except (OSError, ValueError, RuntimeError) as error:

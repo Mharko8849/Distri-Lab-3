@@ -46,6 +46,11 @@ El lanzador muestra los PID, alturas y totales confirmados, compara los hashes f
 y cierra los procesos. `--timeout` limita la ejecución completa a 600 segundos reales
 por defecto. Si el episodio ya terminó, repetir el comando conserva la cadena.
 
+Con `--keep-alive` los procesos siguen atendiendo consultas al terminar el episodio.
+`make api` activa esta opción para el escenario base. N1 y N2 sirven la [API HTTP](../api/README.md)
+en los puertos `8001` y `8002`. El lanzador acepta `--api-port 9001` para usar `9001` y `9002`,
+o `--api-port 0` para elegir dos puertos libres e imprimir las direcciones.
+
 ### Ejecutar un proceso por separado
 
 Para una red que ya tiene pares escuchando, por ejemplo en los puertos `9101` y `9102`,
@@ -61,6 +66,9 @@ PYTHONPATH=src python -m rioabierto.main \
 pares usarán para conectar. En este modo el nodo continúa disponible tras confirmar
 el último bloque hasta que se detenga el proceso. Al reincorporarse usa la hora original
 y omite las lecturas de ventanas ya confirmadas.
+
+En un proceso individual de N1 o N2, `--api-host` y `--api-port` controlan su dirección
+y puerto HTTP. Por defecto solo acepta consultas en `127.0.0.1`.
 
 ## Qué recibe cada nodo
 

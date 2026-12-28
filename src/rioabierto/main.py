@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import sys
+from contextlib import nullcontext
 from math import isfinite
 from pathlib import Path
 
@@ -30,8 +31,20 @@ async def run(args) -> None:
     node = Node(args.node_dir, args.genesis, host=args.host, port=args.port,
                 seeds=args.peer, advertised_host=args.advertised_host)
 
-    async with node.member:
-        report(node, "listening", port=node.member.local_peer.port, pid=os.getpid())
+    api = nullcontext()
+    if node.node_id in ("N1", "N2"):
+        # Las estaciones no necesitan cargar FastAPI ni abrir otro puerto
+        from rioabierto.api.server import ApiServer
+
+        port = args.api_port
+        if port is None:
+            port = 8001 if node.node_id == "N1" else 8002
+        api = ApiServer(node, args.api_host, port)
+    elif args.api_port is not None:
+        raise ValueError("Solo N1 y N2 ofrecen la API HTTP")
+
+    async with node.member, api as api_port:
+        report(node, "listening", port=node.member.local_peer.port, pid=os.getpid(), api_port=api_port)
         await node.connect()
 
         elapsed = min(node.ledger.height * node.clock.block_seconds, node.clock.duration_seconds)
@@ -64,13 +77,18 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--advertised-host", help="Nombre que usarán los demás pares para conectar")
     parser.add_argument("--port", type=int, default=0, help="Puerto TCP, 0 para asignarlo automáticamente")
+    parser.add_argument("--api-host", default="127.0.0.1", help="Dirección de escucha HTTP")
+    parser.add_argument("--api-port", type=int, help="Puerto HTTP de N1 o N2, 0 para elegir uno libre")
     parser.add_argument("--peer", type=peer_address, action="append", default=[], help="Contacto inicial host:puerto")
     start = parser.add_mutually_exclusive_group(required=True)
     start.add_argument("--start-at", type=float, help="Hora Unix de inicio común del episodio")
     start.add_argument("--local", action="store_true", help="Recibir la hora desde el lanzador local")
 
     try:
-        asyncio.run(run(parser.parse_args()))
+        args = parser.parse_args()
+        if args.api_port is not None and not 0 <= args.api_port <= 65535:
+            parser.error("El puerto HTTP debe estar entre 0 y 65535")
+        asyncio.run(run(args))
     except TimeoutError:
         parser.error("No se pudo sincronizar con dos pares en 45 segundos")
     except (OSError, ValueError, KeyError, TypeError) as error:
