@@ -143,4 +143,3 @@ def identities(seed, keys, genesis):
     candidate = ledger.build_candidate_block(1, 0, "S5", 0, 3600)
     assert [r["station_id"] for r in candidate.block["readings"]] == ["S1"]
     export("A4", rows)
-

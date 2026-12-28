@@ -113,4 +113,3 @@ def run(seed):
         curve.append(dict(seed=seed, kappa=kappa, **metrics(targets, alerts, population)))
     export("R2", curve)
     return keys, genesis, baseline
-

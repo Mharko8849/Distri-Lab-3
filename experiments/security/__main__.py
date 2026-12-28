@@ -76,4 +76,3 @@ if __name__ == "__main__":
     factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
     with asyncio.Runner(loop_factory=factory) as runner:
         runner.run(main(parser.parse_args().seed))
-
