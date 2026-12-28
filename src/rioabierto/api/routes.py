@@ -3,11 +3,13 @@
 import csv
 import json
 from io import StringIO
+from pathlib import Path as FilePath
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from rioabierto.node.runtime import Node
 
@@ -44,6 +46,14 @@ def create_app(node: Node) -> FastAPI:
 
     app = FastAPI(title="RíoAbierto", openapi_url=None)
     ledger = node.ledger
+
+    # Cada panel consulta la API del mismo nodo que le entregó la página
+    dashboard = FilePath(__file__).resolve().parents[3] / "dashboard"
+    app.mount("/panel", StaticFiles(directory=dashboard, html=True), name="panel")
+
+    @app.get("/")
+    async def home():
+        return RedirectResponse("/panel/")
 
     @app.exception_handler(RequestValidationError)
     async def invalid_parameter(request: Request, error: RequestValidationError):

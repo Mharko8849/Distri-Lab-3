@@ -18,6 +18,7 @@ COPY config/scenarios/base.json config/scenarios/base.json
 ENTRYPOINT ["python", "-m", "rioabierto.node.deployment"]
 
 FROM base AS node
+COPY dashboard/ dashboard/
 STOPSIGNAL SIGINT
 ENTRYPOINT ["python", "-m", "rioabierto.main", \
             "--node-dir", "/node", "--genesis", "/public/genesis.json", \

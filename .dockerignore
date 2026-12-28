@@ -1,6 +1,7 @@
 *
 !requirements.txt
 !src/
+!dashboard/
 !config/
 config/*
 !config/scenarios/

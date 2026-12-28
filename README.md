@@ -9,6 +9,7 @@
 - [Verificador independiente de lecturas y ejemplo de A2](verifier/README.md)
 - [Preparación y ejecución local de la red con 12 procesos](src/rioabierto/node/README.md)
 - [API HTTP y cinco endpoints](src/rioabierto/api/README.md)
+- [Panel de visualización](#panel-de-visualización)
 
 ## Dockerfile y Docker Compose
 
@@ -50,6 +51,62 @@ usa una carpeta de ejecución diferente.
 Para consultar la red durante el episodio y después del último bloque, usa `make api`.
 En otra terminal prueba `curl http://127.0.0.1:8001/status` para N1 o cambia el puerto
 a `8002` para N2. Cierra la red con `Ctrl+C`.
+
+## Panel de visualización
+
+Con `docker compose up --build` o `make api` en marcha, abre el panel de
+[N1](http://127.0.0.1:8001/panel/) o [N2](http://127.0.0.1:8002/panel/).
+Cada uno consulta la API de su propio nodo cada dos segundos y actualiza las series
+cuando cambia el último bloque. Antes de la primera confirmación verás **Sin datos**.
+En el escenario base un bloque cubre una hora simulada, unos 12 segundos reales a 300×.
+
+En **Mapa**, selecciona una estación sobre el río o desde el menú. La posición
+horizontal corresponde a la distancia en kilómetros desde S0. En pantallas pequeñas
+puedes desplazar el mapa. El relieve es una ilustración. Los puntos muestran el
+estado de cada estación y el color del cauce entre ellos es una interpolación visual
+de las alertas sin marca `FLAGGED`. Solo hay mediciones en las estaciones.
+
+En **Propagación**, cada fila representa una estación y cada columna un instante de
+muestreo, con cinco minutos entre muestras en el escenario base. Pulsa una celda
+para seleccionar estación e instante. Puedes volver al mapa con la misma selección.
+Las dos vistas usan las lecturas confirmadas que publica el nodo.
+
+Al pasar el cursor sobre una curva puedes comparar pH, manganeso y cobre en el mismo
+instante. Los huecos indican muestras ausentes y los puntos morados indican marcas
+de validación.
+
+Para seguir el pulso aguas abajo, pulsa **Reproducir** desde el final del episodio.
+El reloj recorre una muestra cada 150 ms. Compara el aumento de Mn en S0, S5 y S8:
+la subida aparece más tarde y con menor intensidad a medida que el pulso avanza.
+También puedes mover el control de tiempo o pulsar una curva. **Último dato** vuelve
+a seguir las confirmaciones del nodo.
+
+### Umbrales del panel
+
+| Indicador | Advertencia | Crítico |
+|---|---:|---:|
+| pH | < 6,5 | < 5,5 |
+| Manganeso (Mn) | ≥ 0,5 mg/L | ≥ 2 mg/L |
+| Cobre (Cu) | ≥ 0,1 mg/L | ≥ 0,35 mg/L |
+
+Estos umbrales son ilustrativos del laboratorio y carecen de valor normativo.
+Se aplican antes de redondear los valores para mostrarlos. Prevalece el nivel más
+grave: **Crítico** (rojo), **Advertencia** (ámbar) o **Normal** (verde).
+**FLAGGED** (morado) tiene prioridad en el mapa si la cadena registra una
+inconsistencia. El detalle bajo los gráficos conserva el nivel medido e indica las
+reglas activadas, incluidas las marcas retroactivas. Una lectura `ACCEPTED` puede
+mostrar un nivel crítico. Si falta la muestra, el estado es **Sin datos** (gris).
+
+**Descargar CSV** exporta la estación y el intervalo visibles (3, 6, 12 horas o todo
+el historial). **Descargar prueba** guarda la prueba JSON de la lectura seleccionada.
+Compruébala con [el verificador y el génesis de esa ejecución](src/rioabierto/api/README.md#verificar-una-lectura-del-despliegue-con-compose).
+
+El panel utiliza HTML, CSS, JavaScript y recursos gráficos locales. Para ejecutar las pruebas
+adicionales de umbrales y series con Node.js 22.7 o superior:
+
+```bash
+node --test tests/unit/api/panel.mjs
+```
 
 ## Pruebas e integración continua
 

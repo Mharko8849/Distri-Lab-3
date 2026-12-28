@@ -148,3 +148,24 @@ def test_api_is_read_only(client):
     assert client.post("/readings", json={}).status_code == 405
     assert client.delete("/stations").status_code == 405
     assert client.get("/truth/parameters.json").status_code == 404
+
+
+def test_panel_includes_its_local_assets(client):
+    response = client.get("/")
+    assert response.url.path == "/panel/"
+    assert response.status_code == 200
+    assert "Estado del <em>río</em>" in response.text
+    assert "Propagación" in response.text
+    assert "https://" not in response.text
+
+    assets = ["css/panel.css", "js/app.js", "js/river.js", "js/api.js", "js/charts.js", "terrain.webp", "rio.svg"]
+    i = 0
+    while i < len(assets):
+        assert client.get("/panel/" + assets[i]).status_code == 200
+        i += 1
+
+
+def test_panel_serves_only_dashboard_files(client):
+    assert client.get("/panel/%2e%2e/requirements.txt").status_code == 404
+    assert client.get("/panel/data/run/truth/truth.jsonl").status_code == 404
+    assert client.get("/panel/node/input/node.json").status_code == 404
