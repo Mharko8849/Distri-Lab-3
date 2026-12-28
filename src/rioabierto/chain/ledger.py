@@ -313,12 +313,12 @@ class Ledger:
             return False, "signatures debe ser una lista"
 
         if check_quorum:
-            if not self._verify_quorum_signatures(computed_hash, signatures):
+            if not self.verify_quorum_signatures(computed_hash, signatures):
                 return False, "Quórum de firmas inválido o insuficiente"
 
         return True, None
 
-    def _verify_quorum_signatures(self, block_hash: str, signatures: list[dict]) -> bool:
+    def verify_quorum_signatures(self, block_hash: str, signatures: list[dict]) -> bool:
         seen_validators: set[str] = set()
         for entry in signatures:
             if not isinstance(entry, dict) or set(entry.keys()) != {"validator_id", "signature"}:

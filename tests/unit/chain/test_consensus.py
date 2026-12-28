@@ -301,3 +301,70 @@ def test_consensus_loop_commits_in_round_0_and_rotates_automatically_when_propos
                 await engine.stop()
 
     asyncio.run(run())
+
+
+def test_forged_future_propose_or_commit_does_not_trigger_sync():
+    async def run():
+        scenario = json.loads(SCENARIO_BASE.read_text(encoding="utf-8"))
+        keypairs, genesis = build_seeded_network_keys(scenario, seed=42)
+        ledger = Ledger(genesis)
+        sync_calls = 0
+
+        async def request_sync() -> None:
+            nonlocal sync_calls
+            sync_calls += 1
+
+        engine = ConsensusEngine(
+            "S2",
+            ledger,
+            private_key_hex=keypairs["S2"][0],
+            request_sync=request_sync,
+        )
+
+        # PROPOSE futuro con firma falsa no debe disparar sincronización
+        fake_header = {
+            "height": 5,
+            "round": 0,
+            "prev_hash": genesis.block["block_hash"],
+            "window_start": 0,
+            "window_end": 3600,
+            "merkle_root": "0" * 64,
+            "proposer": proposer_for(ledger.validators, 5, 0),
+            "flags": [],
+        }
+        fake_hash = canonical_hash(fake_header)
+        await engine.handle_broadcast(Broadcast(
+            uuid4().hex,
+            "ATTACKER",
+            "PROPOSE",
+            {
+                "header": fake_header,
+                "block_hash": fake_hash,
+                "readings": [],
+                "proposer_signature": "0" * 128,
+            },
+            ttl=8,
+        ))
+
+        # COMMIT futuro con firmas válidas de otro hash (header != block_hash) no debe disparar sync
+        other_hash = "1" * 64
+        stolen_sigs = [
+            {"validator_id": vid, "signature": sign_block_hash(other_hash, keypairs[vid][0])}
+            for vid in ("S2", "S5", "S8", "N1")
+        ]
+        await engine.handle_broadcast(Broadcast(
+            uuid4().hex,
+            "ATTACKER",
+            "COMMIT",
+            {
+                "header": fake_header,
+                "block_hash": other_hash,
+                "readings": [],
+                "signatures": stolen_sigs,
+            },
+            ttl=8,
+        ))
+        await asyncio.sleep(0)
+        assert sync_calls == 0
+
+    asyncio.run(run())

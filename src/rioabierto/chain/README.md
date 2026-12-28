@@ -16,6 +16,17 @@ Implementación de la capa de cadena permisionada de RíoAbierto: serialización
 | `ledger.py` | Verificación de bloques, regla de elección de cadena, `ChainBackend` y consultas para Rol 5 |
 | `consensus.py` | Máquina de estados PoA (`ConsensusEngine`) acoplada a `Membership.broadcast` y `Membership.synchronize_chain` |
 
+### Formato de mensajes de difusión P2P (`Broadcast`)
+
+Todos los mensajes de la capa de cadena circulan dentro del sobre `BROADCAST` del Rol 2 (`type` + `payload`):
+
+| `type` | Campos de `payload` | Significado |
+|---|---|---|
+| `READING` | `station_id`, `seq`, `timestamp`, `mn`, `cu`, `ph`, `signature` | Lectura simulada firmada con la clave Ed25519 de la estación registrada en génesis. |
+| `PROPOSE` | `header`, `block_hash`, `readings`, `proposer_signature` | Propuesta de bloque emitida por el propositor `(h + r) mod V`; `proposer_signature` firma `block_hash`. |
+| `VOTE` | `height`, `round`, `block_hash`, `approve`, `reason`, `validator_id`, `signature` | Voto de un validador. Si `approve` es `true`, `signature` firma `block_hash`; si es `false`, firma el JSON canónico de rechazo `{approve, block_hash, height, round}`. |
+| `COMMIT` | `header`, `block_hash`, `readings`, `signatures` | Bloque confirmado con al menos `q = floor(2V/3) + 1` firmas válidas `[{validator_id, signature}]`. |
+
 ---
 
 ## Guía de integración para Rol 4 (Validación espacial y ataques A1–A5)

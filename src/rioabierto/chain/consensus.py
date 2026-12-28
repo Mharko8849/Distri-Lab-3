@@ -279,8 +279,6 @@ class ConsensusEngine:
 
         if height <= self._ledger.height:
             return False
-        if height > self._ledger.height + 1:
-            return True
 
         expected_proposer = proposer_for(self._ledger.validators, height, round_num)
         if proposer != expected_proposer:
@@ -295,6 +293,9 @@ class ConsensusEngine:
                 return False
         except (TypeError, ValueError):
             return False
+
+        if height > self._ledger.height + 1:
+            return True
 
         if round_num > self._current_round:
             self._future_proposals.setdefault((height, round_num), deepcopy(payload))
@@ -465,7 +466,13 @@ class ConsensusEngine:
                 self._reset_round_state()
                 return False
 
-        return self._ledger._verify_quorum_signatures(block_hash, signatures)
+        try:
+            if canonical_hash(header) != block_hash:
+                return False
+        except (TypeError, ValueError):
+            return False
+
+        return self._ledger.verify_quorum_signatures(block_hash, signatures)
 
     async def _consensus_loop(self, *, start_at: float | None = None) -> None:
         episode_start = monotonic()
