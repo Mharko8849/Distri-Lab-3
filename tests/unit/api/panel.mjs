@@ -52,3 +52,42 @@ test("La consulta mantiene los huecos incluso si se pierde la última muestra", 
   assert.equal(await load("bloque1"), null)
   assert.equal(readingsUrl("S5", 300, 600), "/readings?station=S5&from=300&to=600")
 })
+
+test("Con solo el génesis todavía no se solicitan lecturas", async context => {
+  const time = { sample_interval_minutes: 5, duration_hours: 24, samples_per_block: 12 }
+  const responses = {
+    "/status": { height: 0, tip: "inicio" },
+    "/stations": [{ station_id: "S5" }],
+    "/chain/headers?from=0": [{ block_hash: "inicio", header: { nominal_params: { time } } }]
+  }
+  context.mock.method(globalThis, "fetch", async path => {
+    assert.ok(path in responses, path)
+    return Response.json(responses[path])
+  })
+  const data = await load()
+  assert.equal(data.last, -1)
+  assert.equal(data.blocks, 24)
+  assert.deepEqual(data.stations[0].samples, [])
+})
+
+test("Si el último hash cambia durante la descarga se descartan las series mezcladas", async context => {
+  const time = { sample_interval_minutes: 5, duration_hours: 1, samples_per_block: 12 }
+  const responses = {
+    "/status": { height: 1, tip: "primero" },
+    "/stations": [{ station_id: "S5" }],
+    "/chain/headers?from=0": [
+      { block_hash: "inicio", header: { nominal_params: { time } } },
+      { block_hash: "primero", header: { window_end: 3600 } }
+    ]
+  }
+  context.mock.method(globalThis, "fetch", async path => {
+    if (path.startsWith("/readings?")) {
+      // La altura sigue siendo la misma tras el desempate
+      responses["/status"].tip = "segundo"
+      return Response.json([{ reading: { seq: 0 } }])
+    }
+    return Response.json(responses[path])
+  })
+  assert.equal(await load(), null)
+  assert.equal(responses["/status"].tip, "segundo")
+})

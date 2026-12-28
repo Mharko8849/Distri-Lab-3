@@ -105,7 +105,7 @@ El panel utiliza HTML, CSS, JavaScript y recursos gráficos locales. Para ejecut
 adicionales de umbrales y series con Node.js 22.7 o superior:
 
 ```bash
-node --test tests/unit/api/panel.mjs
+make test-panel
 ```
 
 ## Pruebas e integración continua
@@ -119,9 +119,35 @@ python -m pip install -r requirements-dev.txt
 make test
 ```
 
-[GitHub Actions](.github/workflows/ci.yml) ejecuta `make test` en Ubuntu con Python 3.11 al abrir, reabrir o actualizar un PR y al subir cambios a `develop` o `main`. Si llegan varios commits seguidos al mismo PR, se cancela la ejecución anterior para probar la última versión.
+`make test` ejecuta todas las pruebas Python con `pytest`. Para repetir solo la
+integración, usa `make test-integration`. Los nodos se lanzan como procesos locales
+con puertos TCP asignados por el sistema y archivos temporales. Puedes ejecutar las
+pruebas sin levantar Compose.
 
-Antes de fusionar, revisa **Checks → Pruebas con Python 3.11** en el PR. Si falla, abre el paso que aparece en rojo para ver el error.
+| Comprobación | Evidencia en `tests/` |
+|---|---|
+| Series reproducibles, llegada y atenuación del pulso nominal | `unit/simulation/test_generator.py` |
+| Hash y firma con distinto orden de claves, inclusión y cambio de un bit | `unit/chain/test_canonical.py`, `unit/chain/test_merkle.py` |
+| Rechazo de tres votos cuando se requieren cuatro y voto negativo por marcas incorrectas | `unit/chain/test_ledger_and_sync.py`, `unit/validation/test_rules.py` |
+| Deduplicación y detección de un par que deja de responder | `unit/p2p/test_broadcast.py`, `unit/p2p/test_membership.py` |
+| R2 acepta el pulso nominal y detecta un subreporte de Mn en S1 | `integration/test_river_validation.py` |
+| Doce procesos distintos confirman el mismo bloque con quórum | `integration/test_node_processes.py` |
+| Cinco procesos, consultas HTTP a N1 y N2 y verificación independiente | `integration/test_http.py` |
+
+El control de R2 compara S0 a las 04:00 con S1 a las 04:40. Para esos 4 km, el
+[margen con κ = 3](experiments/security/README.md#qué-decide-un-validador) es de
+unos 0,457 mg/L de Mn. Al restar 0,65 mg/L únicamente en S1 se supera el margen.
+
+La prueba HTTP sigue `S5:0` desde la entrada de la estación hasta la cadena confirmada.
+Compara JSON y CSV, consulta las cabeceras y descarga una prueba de cada nodo completo.
+Ejecuta `verify.py` con `python -I` y el génesis guardado antes del arranque. Cada prueba
+debe aceptarse y su copia con un bit alterado en el camino de Merkle debe rechazarse.
+
+[GitHub Actions](.github/workflows/ci.yml) ejecuta dos comprobaciones en paralelo al
+abrir, reabrir o actualizar un PR y al subir cambios a `develop` o `main`:
+**Pruebas con Python 3.11** (`make test`, incluida la integración) y **Pruebas del
+panel** (`make test-panel`, Node.js 22). Node.js solo hace falta para probar el
+JavaScript. Antes de fusionar, revisa ambos resultados en **Checks** del PR.
 
 ## Validación y seguridad
 

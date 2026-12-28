@@ -23,6 +23,14 @@ check-node-%:
 test:
 	PYTHONPATH=src $(PYTHON) -m pytest -q tests/
 
+.PHONY: test-integration
+test-integration:
+	PYTHONPATH=src $(PYTHON) -m pytest -v tests/integration/
+
+.PHONY: test-panel
+test-panel:
+	node --test tests/unit/api/panel.mjs
+
 .PHONY: experiments
 experiments:
 	PYTHONPATH=src $(PYTHON) -m experiments.security --seed 42
