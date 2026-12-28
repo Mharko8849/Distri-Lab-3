@@ -1,7 +1,10 @@
 import asyncio
 import json
 from pathlib import Path
+from time import time
 from uuid import uuid4
+
+import pytest
 
 from rioabierto.chain.canonical import canonical_hash
 from rioabierto.chain.consensus import ConsensusEngine
@@ -10,6 +13,8 @@ from rioabierto.chain.genesis import build_seeded_network_keys
 from rioabierto.chain.ledger import Ledger
 from rioabierto.chain.models import proposer_for
 from rioabierto.p2p.broadcast import Broadcast
+from rioabierto.p2p.chain_sync import ChainCandidate
+from tests.unit.chain.test_ledger_and_sync import _sign_block
 
 SCENARIO_BASE = Path(__file__).resolve().parents[3] / "config" / "scenarios" / "base.json"
 
@@ -40,8 +45,10 @@ class _InMemoryBus:
         return send
 
 
-def _setup_validators(validator=None):
+def _setup_validators(validator=None, *, duration_hours=None):
     scenario = json.loads(SCENARIO_BASE.read_text(encoding="utf-8"))
+    if duration_hours is not None:
+        scenario["time"]["duration_hours"] = duration_hours
     keypairs, genesis = build_seeded_network_keys(scenario, seed=42)
     bus = _InMemoryBus()
     val_ids = ["S2", "S5", "S8", "N1", "N2"]
@@ -233,8 +240,6 @@ def test_partition_3_vs_2_preserves_safety_and_4_vs_1_preserves_liveness():
 
 def test_consensus_loop_commits_in_round_0_and_rotates_automatically_when_proposer_offline():
     async def run():
-        from time import time
-
         scenario = json.loads(SCENARIO_BASE.read_text(encoding="utf-8"))
         keypairs, genesis = build_seeded_network_keys(scenario, seed=42)
 
@@ -299,6 +304,92 @@ def test_consensus_loop_commits_in_round_0_and_rotates_automatically_when_propos
         finally:
             for engine in bus_fail.engines.values():
                 await engine.stop()
+
+    asyncio.run(run())
+
+
+def test_consensus_finishes_after_last_partial_window():
+    async def run():
+        _, keys, _, bus = _setup_validators(duration_hours=1.5)
+        engines = list(bus.engines.values())
+        ledger = engines[0].ledger
+        last = {"station_id": "S0", "seq": 17, "timestamp": 5100, "mn": 0.1, "cu": 0.01, "ph": 7.5}
+        await bus.make_sender("S0")("READING", sign_reading(last, keys["S0"][0]))
+
+        # El reloj ya pasó el fin del episodio, pero hay que confirmar las dos ventanas
+        start = time() - 5
+        i = 0
+        while i < len(engines):
+            await engines[i].start(start_at=start)
+            i += 1
+        try:
+            async with asyncio.timeout(2):
+                while ledger.height < 2:
+                    await asyncio.sleep(0.01)
+
+            assert ledger.blocks[2].header["window_end"] == 5400
+            assert ledger.query_readings()[0]["block_height"] == 2
+            i = 0
+            while i < len(engines):
+                engine = engines[i]
+                assert engine.ledger.height == 2
+                assert engine.get_status()["state"] == "finished"
+                assert engine.get_status()["current_proposer"] is None
+                assert not await engine.propose_current_round()
+                assert await engine.advance_round() == 0
+                i += 1
+
+            outside = dict(last, seq=18, timestamp=5400)
+            assert not ledger.add_reading(sign_reading(outside, keys["S0"][0]))
+            with pytest.raises(ValueError):
+                ledger.build_candidate_block(3, 0, "N1", 7200, 10800)
+        finally:
+            i = 0
+            while i < len(engines):
+                await engines[i].stop()
+                i += 1
+
+    asyncio.run(run())
+
+
+def test_equal_height_commit_triggers_sync_only_for_better_signed_tip():
+    async def run():
+        _, keys, genesis, _ = _setup_validators()
+        local = Ledger(genesis)
+        remote = Ledger(genesis)
+        signers = ["S2", "S5", "S8", "N1"]
+        a = _sign_block(local.build_candidate_block(1, 0, "S5", 0, 3600), keys, signers)
+        b = _sign_block(local.build_candidate_block(1, 1, "S8", 0, 3600), keys, signers)
+        if a.block["block_hash"] < b.block["block_hash"]:
+            a, b = b, a
+        assert local.append_committed_block(a)[0]
+        assert remote.append_committed_block(b)[0]
+
+        calls = 0
+
+        async def sync():
+            nonlocal calls
+            calls += 1
+            await local.verify_and_apply((ChainCandidate("S8", remote.committed_snapshot()),))
+
+        engine = ConsensusEngine("OBS", local, request_sync=sync)
+
+        async def receive(block, signatures):
+            payload = dict(block.block, header=block.header, signatures=signatures)
+            await engine.handle_broadcast(Broadcast(uuid4().hex, "S8", "COMMIT", payload, 8))
+            await asyncio.sleep(0)
+
+        await receive(b, b.block["signatures"][:3])
+        assert calls == 0
+        assert local.tip_hash == a.block["block_hash"]
+        await receive(b, b.block["signatures"])
+        assert calls == 1
+        assert local.tip_hash == remote.tip_hash
+
+        # Ni una copia repetida ni la anterior deben volver a sincronizar
+        await receive(b, b.block["signatures"])
+        await receive(a, a.block["signatures"])
+        assert calls == 1
 
     asyncio.run(run())
 

@@ -27,6 +27,29 @@ Todos los mensajes de la capa de cadena circulan dentro del sobre `BROADCAST` de
 | `VOTE` | `height`, `round`, `block_hash`, `approve`, `reason`, `validator_id`, `signature` | Voto de un validador. Si `approve` es `true`, `signature` firma `block_hash`; si es `false`, firma el JSON canónico de rechazo `{approve, block_hash, height, round}`. |
 | `COMMIT` | `header`, `block_hash`, `readings`, `signatures` | Bloque confirmado con al menos `q = floor(2V/3) + 1` firmas válidas `[{validator_id, signature}]`. |
 
+### Ventanas y fin del episodio
+
+`Ledger.block_window(h)` calcula el inicio y el fin del bloque `h` con los tiempos del génesis.
+Cada lectura debe cumplir `window_start <= timestamp < window_end`. Por ejemplo, la muestra de
+las 00:55 pertenece al primer bloque horario y la de las 01:00 al segundo. Tanto el propositor
+como los validadores comprueban la ventana, incluso al recuperar una cadena desde disco o por red.
+
+Cuando se confirma una ventana, cada nodo descarta las lecturas pendientes de esa ventana que
+quedaron fuera del bloque y rechaza las que lleguen después. Las muestras de ventanas futuras
+siguen pendientes. Al adoptar otra cadena se aplica el mismo criterio.
+
+El escenario base termina al confirmar el bloque 24. Si la duración del episodio es de 90 minutos
+y los bloques son horarios, la segunda ventana termina a los 90 minutos. Tras confirmar el último
+bloque, `get_status()` devuelve `state="finished"` y `current_proposer=None`. Se detienen las
+propuestas y los cambios de ronda. Las consultas y la sincronización siguen disponibles.
+
+### Desempate al recibir un `COMMIT`
+
+Si llega un `COMMIT` de la misma altura con un hash menor, el motor comprueba el hash de la
+cabecera y las firmas del quórum antes de llamar a `request_sync`. El nodo consulta al menos
+dos pares y `Ledger.verify_and_apply()` verifica las cadenas completas. Gana la válida de mayor
+altura y, en empate, la de menor hash final. Los mensajes repetidos no disparan otra descarga.
+
 ---
 
 ## Guía de integración para Rol 4 (Validación espacial y ataques A1–A5)

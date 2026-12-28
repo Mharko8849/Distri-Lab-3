@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from copy import deepcopy
-from math import isfinite
+from math import ceil, isfinite
 
 from rioabierto.p2p.chain_sync import ChainBlock, ChainCandidate, ChainSnapshot
 
@@ -77,6 +77,12 @@ class Ledger:
         time_cfg = self._genesis.header["nominal_params"]["time"]
         self.interval_seconds: float = time_cfg["sample_interval_minutes"] * 60
         self.block_seconds: float = self.interval_seconds * time_cfg["samples_per_block"]
+        self.duration_seconds = time_cfg["duration_hours"] * 3600
+        if not isfinite(self.block_seconds) or self.block_seconds <= 0:
+            raise ValueError("La duración del bloque debe ser finita y positiva")
+        if not isfinite(self.duration_seconds) or self.duration_seconds <= 0:
+            raise ValueError("La duración del episodio debe ser finita y positiva")
+        self.max_height = ceil(self.duration_seconds / self.block_seconds)
 
         self._blocks: list[ChainBlock] = [deepcopy(self._genesis)]
         self._committed_readings: dict[tuple[str, int], tuple[int, int]] = {}
@@ -132,6 +138,34 @@ class Ledger:
     def is_station(self, station_id: str) -> bool:
         return station_id in self._stations_by_id
 
+    def block_window(self, height: int) -> tuple[float, float]:
+        """Calcula la ventana en segundos simulados a partir del génesis"""
+        if type(height) is not int or not 1 <= height <= self.max_height:
+            raise ValueError("Altura fuera del episodio")
+
+        # Si el episodio termina a mitad de una ventana, cerramos ahí mismo
+        start = (height - 1) * self.block_seconds
+        end = min(height * self.block_seconds, self.duration_seconds)
+        return start, end
+
+    def _valid_window(self, height: int, start: float, end: float) -> bool:
+        if type(height) is not int or not 1 <= height <= self.max_height:
+            return False
+        if type(start) not in (int, float) or type(end) not in (int, float):
+            return False
+        return (start, end) == self.block_window(height)
+
+    def _clean_pending(self) -> None:
+        # Una lectura que quedó fuera de su bloque ya no cabe en los siguientes
+        cutoff = self.height * self.block_seconds
+        keys = list(self._pending_readings)
+        i = 0
+        while i < len(keys):
+            key = keys[i]
+            if key in self._committed_readings or self._pending_readings[key]["timestamp"] < cutoff:
+                del self._pending_readings[key]
+            i += 1
+
     def add_reading(self, reading: dict) -> bool:
         """Valida firma y registro de una lectura y la agrega al pool de pendientes."""
         if not isinstance(reading, dict):
@@ -141,6 +175,8 @@ class Ledger:
             return False
         pub_key = self._stations_by_id[station_id]["public_key"]
         if not verify_reading_signature(reading, pub_key):
+            return False
+        if not self.height * self.block_seconds <= reading["timestamp"] < self.duration_seconds:
             return False
 
         key = (station_id, reading["seq"])
@@ -161,12 +197,18 @@ class Ledger:
         """Construye un bloque candidato para la altura y ventana dadas."""
         if height != self.height + 1:
             raise ValueError(f"Altura esperada {self.height + 1}, recibida {height}")
+        if not self._valid_window(height, window_start, window_end):
+            raise ValueError("La ventana no corresponde a la altura del bloque")
 
-        eligible = [
-            deepcopy(reading)
-            for reading in self._pending_readings.values()
-            if 0 <= reading["timestamp"] < window_end
-        ]
+        eligible = []
+        pending = list(self._pending_readings.values())
+        i = 0
+        while i < len(pending):
+            reading = pending[i]
+            if window_start <= reading["timestamp"] < window_end:
+                eligible.append(deepcopy(reading))
+            i += 1
+
         eligible.sort(key=reading_sort_key)
 
         prior = tuple(self._blocks)
@@ -239,17 +281,8 @@ class Ledger:
         if proposer != expected_proposer:
             return False, f"Propositor inválido: esperado {expected_proposer}, recibido {proposer}"
 
-        if (
-            type(window_start) not in (int, float)
-            or type(window_end) not in (int, float)
-            or not isfinite(window_start)
-            or not isfinite(window_end)
-            or window_start < 0
-            or window_start >= window_end
-        ):
-            return False, "Ventana de tiempo inválida"
-        if height > 1 and window_start < prior[-1].header["window_end"]:
-            return False, "La ventana de tiempo retrocede respecto al bloque anterior"
+        if not self._valid_window(height, window_start, window_end):
+            return False, "La ventana no corresponde a la altura del bloque"
 
         readings = body["readings"]
         if not isinstance(readings, list):
@@ -275,7 +308,7 @@ class Ledger:
             pub_key = self._stations_by_id[station_id]["public_key"]
             if not verify_reading_signature(reading, pub_key):
                 return False, f"Firma inválida en lectura de {station_id}"
-            if reading["timestamp"] >= window_end:
+            if not window_start <= reading["timestamp"] < window_end:
                 return False, "Lectura fuera de la ventana temporal del bloque"
 
             key = (station_id, reading["seq"])
@@ -356,8 +389,7 @@ class Ledger:
         self._blocks.append(normalized)
         self._index_block(height, normalized)
 
-        for reading in normalized.block["readings"]:
-            self._pending_readings.pop(reading_key(reading), None)
+        self._clean_pending()
 
         if self._storage is not None:
             self._storage.save(self._blocks)
@@ -397,26 +429,14 @@ class Ledger:
         return True, None
 
     def _adopt_verified_chain(self, new_blocks: list[ChainBlock], *, persist: bool = True) -> None:
-        old_readings = [
-            deepcopy(reading)
-            for blk in self._blocks[1:]
-            for reading in blk.block["readings"]
-        ]
         self._blocks = [deepcopy(blk) for blk in new_blocks]
         self._committed_readings.clear()
         self._effective_flags.clear()
         for height in range(1, len(self._blocks)):
             self._index_block(height, self._blocks[height])
 
-        # Reincorporar lecturas de bloques locales huérfanos que no estén en la nueva cadena.
-        for reading in old_readings:
-            key = reading_key(reading)
-            if key not in self._committed_readings and key not in self._pending_readings:
-                self._pending_readings[key] = reading
-
-        for key in list(self._pending_readings):
-            if key in self._committed_readings:
-                del self._pending_readings[key]
+        # La cadena elegida ya cerró todas las ventanas de la copia anterior
+        self._clean_pending()
 
         if persist and self._storage is not None:
             self._storage.save(self._blocks)

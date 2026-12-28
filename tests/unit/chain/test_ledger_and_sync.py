@@ -3,12 +3,15 @@ import json
 from contextlib import AsyncExitStack
 from pathlib import Path
 
+import pytest
+
+from rioabierto.chain.canonical import canonical_hash
 from rioabierto.chain.crypto import derive_keypair, sign_block_hash, sign_reading
 from rioabierto.chain.genesis import build_seeded_network_keys
 from rioabierto.chain.ledger import Ledger, is_better_chain
 from rioabierto.chain.models import proposer_for
 from rioabierto.chain.storage import ChainStorage
-from rioabierto.p2p.chain_sync import ChainBlock
+from rioabierto.p2p.chain_sync import ChainBlock, ChainCandidate
 from rioabierto.p2p.membership import Membership
 from rioabierto.simulation.generator import generate_episode
 
@@ -100,6 +103,61 @@ def test_sybil_unregistered_station_and_duplicate_reading_rejected():
     valid = sign_reading(spoof, keypairs["S0"][0])
     assert ledger.add_reading(valid) is True
     assert ledger.add_reading(valid) is False
+
+
+def test_closed_window_discards_late_readings_and_keeps_next_window():
+    scenario, keys, genesis, ledger = _build_committed_chain(0)
+    rows = generate_episode(scenario, seed=42).readings["S0"]
+    late = sign_reading(rows[11], keys["S0"][0])
+    on_time = sign_reading(rows[12], keys["S0"][0])
+
+    # El propositor cerró la primera hora sin recibir la muestra de las 00:55
+    first = ledger.build_candidate_block(1, 0, "S5", 0, 3600)
+    first = _sign_block(first, keys, ["S2", "S5", "S8", "N1"])
+    assert ledger.add_reading(late)
+    assert ledger.add_reading(on_time)
+    assert ledger.append_committed_block(first)[0]
+    assert ledger.pending_count == 1
+    assert not ledger.add_reading(late)
+    assert ledger.build_candidate_block(2, 0, "S8", 3600, 7200).block["readings"] == [on_time]
+
+    # Si llegamos al mismo bloque por sincronización se aplica la misma limpieza
+    peer = Ledger(genesis)
+    assert peer.add_reading(late)
+    assert peer.add_reading(on_time)
+    asyncio.run(peer.verify_and_apply((ChainCandidate("S5", ledger.committed_snapshot()),)))
+    assert peer.height == 1
+    assert peer.pending_count == 1
+    assert not peer.add_reading(late)
+
+
+@pytest.mark.parametrize("start,end", [(0, 86400), (300, 3600), (0, 3300)])
+def test_window_must_match_genesis_even_with_quorum(start, end):
+    _, keys, _, ledger = _build_committed_chain(0)
+    with pytest.raises(ValueError):
+        ledger.build_candidate_block(1, 0, "S5", start, end)
+
+    block = ledger.build_candidate_block(1, 0, "S5", 0, 3600)
+    block.header.update(window_start=start, window_end=end)
+    block.block["block_hash"] = canonical_hash(block.header)
+    signed = _sign_block(block, keys, ["S2", "S5", "S8", "N1"])
+    assert not ledger.append_committed_block(signed)[0]
+    assert ledger.height == 0
+
+
+def test_valid_signature_does_not_move_a_reading_to_a_later_window():
+    scenario, keys, _, ledger = _build_committed_chain(0)
+    rows = generate_episode(scenario, seed=42).readings["S0"]
+    first = ledger.build_candidate_block(1, 0, "S5", 0, 3600)
+    assert ledger.add_reading(sign_reading(rows[11], keys["S0"][0]))
+    second = ledger.build_candidate_block(1, 0, "S5", 0, 3600)
+    assert ledger.append_committed_block(_sign_block(first, keys, ["S2", "S5", "S8", "N1"]))[0]
+
+    # Reutilizamos la lectura y su raíz de Merkle en una cabecera de la segunda hora
+    second.header.update(height=2, prev_hash=ledger.tip_hash, proposer="S8",
+                         window_start=3600, window_end=7200)
+    second.block["block_hash"] = canonical_hash(second.header)
+    assert not ledger.verify_block(second, check_quorum=False)[0]
 
 
 def test_storage_persistence_and_fork_choice_tie_breaker(tmp_path):

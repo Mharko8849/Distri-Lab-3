@@ -98,8 +98,14 @@ class ConsensusEngine:
     def get_status(self) -> dict:
         """Resumen de estado para el endpoint GET /status de la plataforma abierta."""
         next_height = self._ledger.height + 1
+        proposer = None
+        if next_height <= self._ledger.max_height:
+            proposer = proposer_for(self._ledger.validators, next_height, self._current_round)
+
         if self._sync_task is not None and not self._sync_task.done():
             state = "syncing"
+        elif proposer is None:
+            state = "finished"
         elif (next_height, self._current_round) in self._my_votes or any(
             h == next_height and r == self._current_round for h, r, _ in self._valid_proposals
         ):
@@ -114,7 +120,7 @@ class ConsensusEngine:
             "tip": self._ledger.tip_hash,
             "round": self._current_round,
             "state": state,
-            "current_proposer": proposer_for(self._ledger.validators, next_height, self._current_round),
+            "current_proposer": proposer,
             "is_validator": self._is_validator,
             "quorum_size": self._ledger.quorum,
             "pending_readings": self._ledger.pending_count,
@@ -174,15 +180,19 @@ class ConsensusEngine:
         async with self._lock:
             target_height = self._ledger.height + 1
             round_num = self._current_round
-            if not self._is_validator:
+            if not self._is_validator or target_height > self._ledger.max_height:
                 return False
             if proposer_for(self._ledger.validators, target_height, round_num) != self._node_id:
                 return False
             if (target_height, round_num) in self._proposed_rounds:
                 return False
 
-            w_start = (target_height - 1) * self._ledger.block_seconds if window_start is None else window_start
-            w_end = target_height * self._ledger.block_seconds if window_end is None else window_end
+            w_start, w_end = self._ledger.block_window(target_height)
+            if window_start is not None and window_start != w_start:
+                return False
+            if window_end is not None and window_end != w_end:
+                return False
+
             candidate = self._ledger.build_candidate_block(
                 target_height, round_num, self._node_id, w_start, w_end,
             )
@@ -208,6 +218,8 @@ class ConsensusEngine:
         needs_sync = False
 
         async with self._lock:
+            if self._ledger.height >= self._ledger.max_height:
+                return self._current_round
             self._current_round += 1
             self._round_started_at = monotonic()
             target_height = self._ledger.height + 1
@@ -277,7 +289,7 @@ class ConsensusEngine:
         if type(height) is not int or type(round_num) is not int or height < 1 or round_num < 0:
             return False
 
-        if height <= self._ledger.height:
+        if height <= self._ledger.height or height > self._ledger.max_height:
             return False
 
         expected_proposer = proposer_for(self._ledger.validators, height, round_num)
@@ -365,6 +377,7 @@ class ConsensusEngine:
             type(height) is not int
             or type(round_num) is not int
             or height <= self._ledger.height
+            or height > self._ledger.max_height
             or round_num < 0
             or not is_hex64(block_hash)
             or type(approve) is not bool
@@ -451,20 +464,25 @@ class ConsensusEngine:
             return False
 
         height = header.get("height")
-        if type(height) is not int or height < 1:
+        if type(height) is not int or not 1 <= height <= self._ledger.max_height:
             return False
-        if height <= self._ledger.height:
+        if height < self._ledger.height:
             return False
 
-        block = ChainBlock(
-            header=deepcopy(header),
-            block={"block_hash": block_hash, "readings": deepcopy(readings), "signatures": deepcopy(signatures)},
-        )
+        # En empate solo pedimos las copias si el hash puede ganar el desempate
+        # Antes de sincronizar comprobamos la cabecera y el quórum más abajo
+        if height == self._ledger.height and block_hash >= self._ledger.tip_hash:
+            return False
+
         if height == self._ledger.height + 1 and header.get("prev_hash") == self._ledger.tip_hash:
+            block = ChainBlock(
+                header=deepcopy(header),
+                block={"block_hash": block_hash, "readings": deepcopy(readings), "signatures": deepcopy(signatures)},
+            )
             ok, _ = self._ledger.append_committed_block(block)
             if ok:
                 self._reset_round_state()
-                return False
+            return False
 
         try:
             if canonical_hash(header) != block_hash:
@@ -478,14 +496,17 @@ class ConsensusEngine:
         episode_start = monotonic()
         if start_at is not None:
             episode_start += start_at - time()
-        block_real_seconds = self._ledger.block_seconds / self._time_scale
         step_sleep = min(0.05, self._round_timeout / 4)
         active_window_height: int | None = None
 
         while True:
             await asyncio.sleep(step_sleep)
             next_height = self._ledger.height + 1
-            window_ready_at = episode_start + next_height * block_real_seconds
+            if next_height > self._ledger.max_height:
+                return
+
+            _, window_end = self._ledger.block_window(next_height)
+            window_ready_at = episode_start + window_end / self._time_scale
             now = monotonic()
 
             if now < window_ready_at:
